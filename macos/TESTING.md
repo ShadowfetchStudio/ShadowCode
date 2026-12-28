@@ -2,6 +2,8 @@
 
 Start in a full checkout. Use a disposable directory with several GiB available on the volume you want to measure. In the shared workspace, set `SHADOWCODE_QA_ROOT` to the workspace's `scratch` directory. Run the blocks in the same disposable shell. Do not point the fixture at your own ShadowCode profile.
 
+Use Swift 6.2 or later for the test targets. The recovery and interrupted-session tests use Swift Testing subprocess exit assertions and capture the child process output. On hosted macOS 15, Checks selects Xcode 26.3 for all three test jobs. Check the printed versions before diagnosing macro or key-path errors. This does not change the deployment target.
+
 ## Isolate one run
 
 From the repository root, set up the test environment before starting Swift. Record the revision, build count, toolchain, machine and volume with each result.

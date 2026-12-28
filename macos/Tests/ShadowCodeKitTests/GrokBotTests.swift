@@ -71,6 +71,130 @@ private func stopReason(_ events: [AgentEvent]) -> String? {
 
 @Suite("Grok Bot adapter", .serialized)
 struct GrokBotTests {
+    @Test func cleanupRequiresConfirmedAbsenceOfTheAgent() async throws {
+        let home = temporaryDirectory()
+        let secrets = MemorySecretStore()
+        let c = try Coordinator(paths: AppPaths(root: home.appendingPathComponent("data")), secrets: secrets,
+                                home: home, llamaServer: nil, adapters: [:])
+        try await c.bootstrap()
+        let record = AgentRecord(kind: .grokBot, name: "Existing", executablePath: "/fixture", modelID: nil,
+                                 state: .connected, lastCheckAt: nil, lastCheckSummary: "")
+        let account = GrokBotAdapter.keyAccount(record.id)
+        let url = "https://example.invalid/routines/trigger"
+        try await c.saveGrokBotRoutine(agentID: record.id, webhook: url, key: FakeGrokBot.testKey)
+        try await c.store.save(record)
+        try await c.store.hideAgentUntilRollback(record.id)
+        await c.discardGrokBotRoutine(agentID: record.id)
+        try await c.store.restoreHiddenAgent()
+        #expect(try secrets.read(account) == FakeGrokBot.testKey)
+        #expect(try await c.setting(GrokBotAdapter.webhookSetting(record.id)) == url)
+        try await c.store.hideAgentTable()
+        await c.discardGrokBotRoutine(agentID: record.id)
+        try await c.store.showAgentTable()
+        #expect(try secrets.read(account) == FakeGrokBot.testKey)
+        #expect(try await c.setting(GrokBotAdapter.webhookSetting(record.id)) == url)
+        await c.shutdown()
+    }
+
+    private func isolatedConfig(home: URL) throws -> ConnectionConfig {
+        let endpoint = try #require(URL(string: "https://example.invalid/test"))
+        return ConnectionConfig(agentID: "isolated", executable: home.appendingPathComponent("fixture"), modelID: nil,
+                                profileDirectory: home.appendingPathComponent("profile"), gatewayBaseURL: nil, gatewayToken: nil,
+                                contextLength: 0, allowCommands: false, home: home, credential: FakeGrokBot.testKey, endpoint: endpoint)
+    }
+
+    @Test func cancelledChecksAndPromptsNeverReachTheTransport() async throws {
+        let home = temporaryDirectory("cancelBeforeSend")
+        let configuration = try isolatedConfig(home: home)
+        let adapter = GrokBotAdapter(limiter: GrokBotRateLimiter(), transport: { _ in
+            Issue.record("A cancelled request reached the synthetic transport")
+            throw CancellationError()
+        })
+        let check = await Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await adapter.check(configuration)
+        }.value
+        #expect(check.outcome == .failed)
+        #expect(!FileManager.default.fileExists(atPath: GrokBotAdapter.dropRoot(home: home).path))
+
+        let session = try adapter.makeSession(configuration, timeout: .seconds(1))
+        let stream = await Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await session.prompt("Cancelled")
+        }.value
+        let (events, error) = await collect(stream)
+        #expect(events.isEmpty)
+        #expect(error is CancellationError)
+        await session.close()
+        #expect(!FileManager.default.fileExists(atPath: GrokBotAdapter.dropRoot(home: home).path))
+    }
+
+    @Test func cancellationDoesNotConsumeAdmissionOrStartARequest() async throws {
+        let endpoint = try #require(URL(string: "https://example.invalid/test"))
+        let limiter = GrokBotRateLimiter(perRoutine: 1, total: 1)
+        let refused = await Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            do {
+                try await limiter.admit(endpoint)
+                return false
+            } catch { return error is CancellationError }
+        }.value
+        #expect(refused)
+        try await limiter.admit(endpoint)
+        let stopped = await Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            do {
+                try await GrokBotWebhook.start(endpoint, key: FakeGrokBot.testKey, body: .object([:])) { _ in
+                    Issue.record("A cancelled POST reached the synthetic transport")
+                    throw CancellationError()
+                }
+                return false
+            } catch { return error is CancellationError }
+        }.value
+        #expect(stopped)
+    }
+
+    private actor TransportGate {
+        private var barrier: CheckedContinuation<Void, Never>?
+        private(set) var returnedEarly = false
+        private(set) var complete = false
+        var waiting: Bool { barrier != nil }
+        func pause() async {
+            await withCheckedContinuation { barrier = $0 }
+            complete = true
+        }
+        func resume() {
+            barrier?.resume()
+            barrier = nil
+        }
+        func didClose() { returnedEarly = !complete }
+    }
+
+    @Test func closingWaitsForAnAlreadyStartedTransport() async throws {
+        let gate = TransportGate()
+        let adapter = GrokBotAdapter(limiter: GrokBotRateLimiter(), transport: { _ in
+            await gate.pause()
+            throw CancellationError()
+        })
+        let session = try adapter.makeSession(isolatedConfig(home: temporaryDirectory()), timeout: .seconds(1))
+        let stream = await session.prompt("Already started")
+        try #require(try await eventually { await gate.waiting })
+        let closing = Task {
+            await session.close()
+            await gate.didClose()
+        }
+        let closed = try await eventually { await !session.isAlive }
+        // While the transport still owns the request, close must not return.
+        let escaped = try await eventually(.milliseconds(250)) { await gate.returnedEarly }
+        await gate.resume()
+        await closing.value
+        _ = await collect(stream)
+        #expect(closed)
+        #expect(!escaped)
+        #expect(await !gate.returnedEarly)
+        #expect(await gate.complete)
+    }
+
     @Test func webhookAddressesAreValidated() throws {
         #expect(try GrokBotWebhook.validate(" https://example.invalid/hooks/abc ").absoluteString == "https://example.invalid/hooks/abc")
         #expect(throws: ShadowError.self) { try GrokBotWebhook.validate("http://example.invalid/hook") }
@@ -234,6 +358,62 @@ struct GrokBotTests {
         try await limiter.admit(a, now: now.addingTimeInterval(3_601))
     }
 
+    @Test func replacementTestsBeforeSavingAndKeepsTheSameParticipant() async throws {
+        let bot = try FakeGrokBot()
+        let root = temporaryDirectory("routine-key")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let project = root.appendingPathComponent("private-project")
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        let app = root.appendingPathComponent("Grok Bot.app")
+        try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+        let secrets = MemorySecretStore()
+        let c = try Coordinator(paths: AppPaths(root: root.appendingPathComponent("data")), secrets: secrets,
+                                home: root, llamaServer: nil,
+                                adapters: [.grokBot: GrokBotAdapter(resultTimeout: .seconds(10), checkTimeout: .seconds(10),
+                                                                    limiter: GrokBotRateLimiter(), app: app)])
+        try await c.bootstrap()
+        let agent = AgentRecord(kind: .grokBot, name: "Existing", executablePath: app.path, modelID: nil,
+                                state: .needsAttention, lastCheckAt: nil, lastCheckSummary: "")
+        let account = GrokBotAdapter.keyAccount(agent.id)
+        try await c.saveGrokBotRoutine(agentID: agent.id, webhook: bot.webhook.absoluteString, key: "old fixture")
+        try await c.store.save(agent)
+        let workspace = try await c.addWorkspace(name: "Project", folder: project)
+        let room = try await c.createRoom(workspaceID: workspace.id, title: "Keep me", agentIDs: [agent.id])
+        await #expect(throws: ShadowError.self) { try await c.replaceRoutineKey(for: agent.id, with: "refused fixture") }
+        #expect(try secrets.read(account) == "old fixture")
+        let cancelled = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            try await c.replaceRoutineKey(for: agent.id, with: FakeGrokBot.testKey)
+        }
+        await #expect(throws: ShadowError.self) { try await cancelled.value }
+        #expect(try secrets.read(account) == "old fixture")
+        try await bot.configure(["mode": "none"])
+        let running = Task { try await c.replaceRoutineKey(for: agent.id, with: FakeGrokBot.testKey) }
+        try #require(try await eventually(.seconds(5)) { try await bot.stats()["auth_ok"].int == 1 })
+        running.cancel()
+        await #expect(throws: ShadowError.self) { try await running.value }
+        #expect(try secrets.read(account) == "old fixture")
+        try await bot.configure(["mode": "deliver"])
+        let db = try SQLiteConnection(path: c.store.url.path)
+        try db.execute("""
+            CREATE TRIGGER deny_status BEFORE UPDATE ON agents
+            BEGIN SELECT RAISE(ABORT, 'status write failed'); END
+            """)
+        do {
+            try await c.replaceRoutineKey(for: agent.id, with: FakeGrokBot.testKey)
+            Issue.record("A failed status update should be reported.")
+        } catch {
+            #expect(error.localizedDescription.contains("new key was saved"))
+        }
+        #expect(try secrets.read(account) == FakeGrokBot.testKey)
+        try db.execute("DROP TRIGGER deny_status")
+        try await c.replaceRoutineKey(for: agent.id, with: FakeGrokBot.testKey)
+        #expect(try secrets.read(account) == FakeGrokBot.testKey)
+        #expect(try await c.room(room.id)?.agentIDs == [agent.id])
+        #expect(try await c.store.agent(agent.id)?.state == .connected)
+        await c.shutdown()
+    }
+
     /// Setup through the coordinator, a real round trip, then a room message: only the
     /// person's words leave the Mac, the key stays in the secret store, and removal forgets it.
     @Test func coordinatorConnectsAndSendsOnlyThePersonsMessage() async throws {
@@ -311,4 +491,15 @@ struct GrokBotTests {
         #expect(found.executable == app)
         #expect(found.notes.joined().contains("ShadowCode Drop/Grok Bot"))
     }
+}
+
+private extension Store {
+    func hideAgentUntilRollback(_ id: String) throws {
+        try db.execute("BEGIN IMMEDIATE")
+        try db.run("DELETE FROM agents WHERE id = ?", [id])
+    }
+    func restoreHiddenAgent() throws { try db.execute("ROLLBACK") }
+    // Simulate a failed lookup without touching the real schema.
+    func hideAgentTable() throws { try db.execute("CREATE TEMP TABLE agents (unavailable TEXT)") }
+    func showAgentTable() throws { try db.execute("DROP TABLE temp.agents") }
 }

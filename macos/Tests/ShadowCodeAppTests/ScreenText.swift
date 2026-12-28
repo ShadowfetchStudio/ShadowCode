@@ -18,15 +18,15 @@ import SwiftUI
         let hosted = HostedView(view, model: model, size: size)
         defer { hosted.close() }
         await hosted.settle(0.6)
-        return elements(in: hosted)
+        return elements(in: hosted.hosting)
     }
 
-    static func text(in hosted: HostedView) -> String { elements(in: hosted).map(\.words).joined(separator: "\n") }
+    static func text(in hosted: HostedView) -> String { elements(in: hosted.hosting).map(\.words).joined(separator: "\n") }
 
     /// Presses the first enabled button with this label, the way VoiceOver does.
     static func press(_ label: String, in hosted: HostedView) -> Bool {
         var pressed = false
-        visit(hosted) { object in
+        visit(hosted.hosting) { object in
             guard !pressed, ["accessibilityLabel", "accessibilityTitle"].contains(where: { read(object, $0) as? String == label }),
                   read(object, "isAccessibilityEnabled") as? Bool != false else { return }
             // SwiftUI's elements don't adopt NSAccessibilityProtocol, so this goes by name too.
@@ -35,9 +35,10 @@ import SwiftUI
         return pressed
     }
 
-    private static func elements(in hosted: HostedView) -> [Element] {
+    static func elements(in hosted: NSView, role: NSAccessibility.Role? = nil) -> [Element] {
         var found: [Element] = []
         visit(hosted) { object in
+            if let role, read(object, "accessibilityRole") as? String != role.rawValue { return }
             for name in ["accessibilityLabel", "accessibilityTitle", "accessibilityValue"] {
                 if let text = read(object, name) as? String, !text.isEmpty, found.last?.words != text {
                     found.append(Element(words: text, frame: (read(object, "accessibilityFrame") as? NSValue)?.rectValue ?? .zero))
@@ -51,14 +52,14 @@ import SwiftUI
         object.responds(to: NSSelectorFromString(name)) ? object.value(forKey: name) : nil
     }
 
-    private static func visit(_ hosted: HostedView, _ body: (NSObject) -> Void) {
+    private static func visit(_ hosted: NSView, _ body: (NSObject) -> Void) {
         NSApplication.shared.setValue(true, forKey: "accessibilityEnhancedUserInterface")
-        hosted.hosting.layoutSubtreeIfNeeded()
+        hosted.layoutSubtreeIfNeeded()
         func walk(_ object: NSObject, _ depth: Int) {
             body(object)
             guard depth < 60 else { return }
             for child in read(object, "accessibilityChildren") as? [NSObject] ?? [] { walk(child, depth + 1) }
         }
-        walk(hosted.hosting, 0)
+        walk(hosted, 0)
     }
 }

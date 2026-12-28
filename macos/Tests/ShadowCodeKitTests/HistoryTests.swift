@@ -25,6 +25,12 @@ import Testing
         #expect(try await store.agents().isEmpty)
         let tombstone = try #require(try await store.agentDirectory().first { $0.id == agent.id })
         #expect(tombstone.name == "Hermes Research")
+        var renamed = agent
+        renamed.name = "Late edit"
+        let stale = renamed
+        await #expect(throws: ShadowError.self) { try await store.save(stale) }
+        #expect(try await store.agentDirectory().first { $0.id == stale.id } == tombstone)
+        #expect(try await store.agents().isEmpty)
         #expect(tombstone.kind == .hermes)
         #expect(tombstone.avatarRef == "Avatars/x.png")
         #expect(tombstone.isRemoved && tombstone.removedAt != nil)

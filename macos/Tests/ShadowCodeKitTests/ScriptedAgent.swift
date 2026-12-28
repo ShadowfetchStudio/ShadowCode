@@ -89,7 +89,18 @@ actor ScriptedSession: AgentSession {
         release()
     }
 
+    private var holdClose = false
+    private var closing: CheckedContinuation<Void, Never>?
+    func pauseClose() { holdClose = true }
+    var closePaused: Bool { closing != nil }
+    func resumeClose() {
+        holdClose = false
+        closing?.resume()
+        closing = nil
+    }
+
     func close() async {
+        if holdClose { await withCheckedContinuation { closing = $0 } }
         closed = true
         turn?.finish(throwing: ShadowError.processFailed("The agent stopped unexpectedly."))
         release()
@@ -130,7 +141,39 @@ extension Store {
 /// Opens `ScriptedSession`s and keeps them, so a test can look at what each was told.
 actor ScriptedAgent {
     private(set) var sessions: [ScriptedSession] = []
-    func add(_ session: ScriptedSession) { sessions.append(session) }
+    private(set) var cleanups = 0
+    private var holdNext = false
+    private var opening: CheckedContinuation<Void, Never>?
+    private(set) var cleanedWhileOpening = false
+    func pauseNextOpen() { holdNext = true }
+    func resumeOpening() {
+        opening?.resume()
+        opening = nil
+    }
+    var cleanupPaused: Bool { cleanup != nil }
+    private var holdCleanup = false
+    private var cleanup: CheckedContinuation<Void, Never>?
+    func pauseNextCleanup() { holdCleanup = true }
+    func resumeCleanup() {
+        holdCleanup = false
+        cleanup?.resume()
+        cleanup = nil
+    }
+    func cleaned() async {
+        if holdCleanup {
+            holdCleanup = false
+            await withCheckedContinuation { cleanup = $0 }
+        }
+        cleanups += 1
+        if opening != nil { cleanedWhileOpening = true }
+    }
+    func add(_ session: ScriptedSession) async {
+        sessions.append(session)
+        if holdNext {
+            holdNext = false
+            await withCheckedContinuation { opening = $0 }
+        }
+    }
     var prompts: [String] { get async { var all: [String] = []; for s in sessions { all += await s.prompts }; return all } }
 }
 
@@ -138,7 +181,7 @@ struct ScriptedAdapter: AgentAdapter {
     var kind = AgentKind.hermes
     let role = ConnectionRole.agent
     let capabilities: AdapterCapabilities = [.streaming, .approvals, .cancellation, .plans, .usage]
-    let profile = AdapterProfile(transport: .acpStdio, cancellation: .acpCancelNotification, auth: .none, locality: .local)
+    var profile = AdapterProfile(transport: .acpStdio, cancellation: .acpCancelNotification, auth: .none, locality: .local)
     var agent = ScriptedAgent()
     var obeysCancel = true
     let behaviour: ScriptedSession.Behaviour
@@ -148,6 +191,7 @@ struct ScriptedAdapter: AgentAdapter {
         AdapterExplanation(whatItIs: "fixture", whatShadowCodeDoes: [], whatItCanDo: [], whatItCannotDo: [], costNote: "")
     }
     func check(_ config: ConnectionConfig) async -> HealthCheck { await ConnectionCheck.run(adapter: self, config: config) }
+    func cleanUp(profileDirectory: URL) async { await agent.cleaned() }
     func openSession(_ config: ConnectionConfig, workingDirectory: URL) async throws -> any AgentSession {
         let session = ScriptedSession(folder: workingDirectory, obeysCancel: obeysCancel, behaviour: behaviour)
         await agent.add(session)

@@ -120,6 +120,16 @@ import Testing
         #expect(await process.waitForExit() == 0)
     }
 
+    @Test func newlineDoesNotExemptARecordFromTheByteLimit() async throws {
+        let script = #"printf '1234\n12345\nok\nabcd'; sleep 0.1; printf 'e\nnext\n🍎\n🍎1\nend\n12345'"#
+        let child = try ManagedProcess(spec: LaunchSpec(executable: URL(fileURLWithPath: "/bin/sh"),
+                                                       arguments: ["-c", script], grace: 1), maxLineBytes: 4)
+        var lines: [String] = []
+        for await line in child.lines { lines.append(String(decoding: line, as: UTF8.self)) }
+        #expect(await child.waitForExit() == 0)
+        #expect(lines == ["1234", "ok", "next", "🍎", "end"])
+    }
+
     @Test func linesSplitAcrossManyReadsAreJoined() async throws {
         let script = #"for i in 1 2 3 4 5; do printf '{"part":'; sleep 0.02; printf "$i}\n"; done"#
         let process = try ManagedProcess(spec: LaunchSpec(executable: URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", script], grace: 1))

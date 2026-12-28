@@ -189,7 +189,13 @@ struct PinnedStrip: View {
     @State private var expanded = false
 
     var body: some View {
+        #if SHADOWCODE_ROOM_PROBE
+        let _ = RoomTrace.mark("pinScan.begin")
+        #endif
         let pinned = model.messages.filter { $0.pinnedAt != nil }
+        #if SHADOWCODE_ROOM_PROBE
+        let _ = RoomTrace.mark("pinScan.end", count: pinned.count)
+        #endif
         if !pinned.isEmpty {
             DisclosureGroup(isExpanded: $expanded) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -225,6 +231,12 @@ struct ConversationView: View {
     /// On its way to the message asked for, on systems that need a moment first.
     @State private var opening: Task<Void, Never>?
     @State private var ready: String?
+    private struct Pin: Equatable {
+        let id: String
+        let requested = ContinuousClock.now
+    }
+    @State private var pin: Pin?
+    @State private var pinOffset: CGFloat = 0
 
     /// The system keeps to the end of a growing page, and can be sent to a message while the page
     /// opens. Seen on macOS 27, and not on macOS 15. macOS 26 was not tried.
@@ -242,10 +254,15 @@ struct ConversationView: View {
     }
 
     var body: some View {
+        #if SHADOWCODE_ROOM_PROBE
+        let _ = RoomTrace.mark("conversation.body", count: model.messages.count)
+        let _ = RoomTrace.tail("conversation.tail", in: model.messages)
+        #endif
         let waiting = model.pendingApprovals.filter { $0.roomID == room.id }
         if model.messages.isEmpty && waiting.isEmpty {
             ContentUnavailableView {
                 Label("Start the conversation", systemImage: "bubble.left.and.text.bubble.right")
+                    .foregroundStyle(.primary)
             } description: {
                 Group {
                     if room.isArchived {
@@ -275,6 +292,15 @@ struct ConversationView: View {
                         MessageRow(message: message, liveBody: model.streaming[message.id],
                                    highlighted: model.findMatchID == message.id)
                             .equatable()
+                            .background {
+                                if let pin, pin.id == message.id {
+                                    Color.clear.onGeometryChange(for: CGFloat.self) {
+                                        $0.frame(in: .scrollView).minY
+                                    } action: { offset in
+                                        if self.pin == pin { pinOffset = offset }
+                                    }
+                                }
+                            }
                             .id(message.id)
                     }
                     ForEach(Array(waiting.enumerated()), id: \.element.id) { index, approval in
@@ -304,6 +330,9 @@ struct ConversationView: View {
             #endif
             .onChange(of: Arrived(count: model.messages.count, sent: model.messages.last { $0.sender == .user }?.createdAt)) { old, new in
                 guard old.count != new.count else { return }
+                #if SHADOWCODE_ROOM_PROBE
+                RoomTrace.mark("conversation.changed", count: new.count)
+                #endif
                 // A room that opens, or something the person just sent. Another version of the conversation can
                 // end with another message of theirs, but that one is not new.
                 let shown = old.count == 0 || old.sent != new.sent && new.sent.map { $0 > .now - 10 } == true
@@ -326,6 +355,21 @@ struct ConversationView: View {
                 if let id = ready, model.scrollTarget == id { show(id) }
                 ready = nil
             }
+            // On macOS 15 a growing reply can change estimated row heights
+            // after the initial jump. Measure just the requested message and
+            // correct once after layout, never from the geometry callback.
+            .task(id: pin) { [pin] in
+                guard let pin else { return }
+                try? await Task.sleep(for: .milliseconds(200))
+                if !Task.isCancelled, self.pin == pin { self.pin = nil }
+            }
+            .onChange(of: pin) { old, new in
+                guard let old, new == nil, model.scrollTarget == nil, model.findMatchID == nil,
+                      model.messages.contains(where: { $0.id == old.id }),
+                      let top = place.pinDestination(offset: pinOffset, since: old.requested) else { return }
+                gate?.hold()
+                position.scrollTo(y: top)
+            }
             .onDisappear { opening?.cancel() }
         }
     }
@@ -333,10 +377,17 @@ struct ConversationView: View {
     private func show(_ id: String) {
         model.scrollTarget = nil
         scroll(to: id, anchor: .top)
+        if !Self.isCurrentSystem, model.messages.contains(where: { $0.id == id }) {
+            pinOffset = 0
+            pin = Pin(id: id)
+        }
     }
 
     private func showEnd() {
         guard model.findMatchID == nil, target == nil else { return }
+        #if SHADOWCODE_ROOM_PROBE
+        RoomTrace.mark("scroll.endRequested")
+        #endif
         place.jump()
         position.scrollTo(edge: .bottom)
     }
@@ -356,14 +407,14 @@ struct ReplyInterruption: Equatable {
     let label: String
     let detail: String
 
-    init?(message: Message, task: TaskRecord?) {
-        guard case .agent = message.sender, let task, task.state.isTerminal, task.state != .succeeded else { return nil }
+    init?(message: Message, task: TaskRecord?, roomIssue: Store.ReplyIssue? = nil) {
+        guard case .agent = message.sender,
+              let issue = roomIssue ?? task.flatMap({ Store.ReplyIssue(state: $0.state, failureReason: $0.failureReason) }) else { return nil }
         // Cut off by a crash (never completed) or by quitting ShadowCode (recorded reason).
-        let reason = task.failureReason ?? ""
-        if !message.complete || reason.hasPrefix("Interrupted") || reason.hasPrefix("Stopped because ShadowCode quit") {
+        if !message.complete || issue == .interrupted {
             label = "Interrupted"
             detail = "This reply was cut off when ShadowCode quit or stopped unexpectedly. What's shown is what arrived before that."
-        } else if task.state == .cancelled {
+        } else if issue == .cancelled {
             label = "Stopped"
             detail = "You stopped this task, so the reply may be incomplete."
         } else {
@@ -384,6 +435,7 @@ struct MessageRow: View, Equatable {
     let liveBody: String?
     var highlighted = false
     @State private var editing = false
+    @State private var pendingRegeneration: RepeatRequest?
 
     // A single plain line has no Markdown runs, links or list markers. Keep the
     // fast path narrow so that Markdown and multiline text retain their semantics.
@@ -398,13 +450,16 @@ struct MessageRow: View, Equatable {
 
     var interruption: ReplyInterruption? {
         guard case .agent = message.sender, let id = message.taskID else { return nil }
-        return ReplyInterruption(message: message, task: model.taskByID[id])
+        return ReplyInterruption(message: message, task: model.taskByID[id], roomIssue: model.replyIssues[id])
     }
 
     /// Still arriving (not cut off).
     var isWriting: Bool { !message.complete && interruption == nil }
 
     var body: some View {
+        #if SHADOWCODE_ROOM_PROBE
+        let _ = RoomTrace.mark("row.body")
+        #endif
         let body = liveBody ?? message.body
         HStack(alignment: .top, spacing: 12) {
             Group {
@@ -438,6 +493,10 @@ struct MessageRow: View, Equatable {
                 if message.sender == .user { RoutingLine(message: message) }
                 if interruption != nil { TaskRetryButton(taskID: message.taskID) }
                 if case .agent = message.sender, let taskID = message.taskID { ToolLog(taskID: taskID) }
+                if model.historyGapAfter == message.id {
+                    Text("Some messages between this version and the recent conversation are outside the visible history.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
         }
         .padding(highlighted ? 6 : 0)
@@ -447,6 +506,7 @@ struct MessageRow: View, Equatable {
         .background(highlighted ? Color(nsColor: .textBackgroundColor) : .clear, in: RoundedRectangle(cornerRadius: 8))
         .accessibilityElement(children: .contain)
         .contextMenu { menu(body) }
+        .confirmGrokBotRepeat($pendingRegeneration, model: model)
         .sheet(isPresented: $editing) { EditMessageSheet(message: message) }
     }
 
@@ -494,6 +554,9 @@ struct MessageRow: View, Equatable {
     }
 
     @ViewBuilder func menu(_ body: String) -> some View {
+        #if SHADOWCODE_ROOM_PROBE
+        let _ = RoomTrace.mark("row.menu")
+        #endif
         Button("Copy") {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(body, forType: .string)
@@ -503,7 +566,7 @@ struct MessageRow: View, Equatable {
             Button("Edit…") { editing = true }.disabled(model.activeTaskInRoom)
         }
         if case .agent = message.sender, message.complete {
-            Button("Regenerate") { model.regenerate(message) }.disabled(model.activeTaskInRoom)
+            RepeatRequestButton(request: .regenerate(message), pending: $pendingRegeneration)
             Button("Remember This…") { model.remember(message) }
         }
     }
@@ -515,15 +578,28 @@ struct RevisionSwitcher: View {
     @Environment(AppModel.self) private var model
     let message: Message
 
+    private var position: Store.VersionLabel? {
+        if let label = model.revisionLabels[message.id] { return label }
+        guard let versions = model.revisionGroups[message.revisionRoot],
+              let index = versions.firstIndex(where: { $0.id == message.id }) else { return nil }
+        return (index + 1, versions.count, index > 0 ? versions[index - 1].id : nil,
+                index + 1 < versions.count ? versions[index + 1].id : nil)
+    }
+
     var body: some View {
-        if let versions = model.revisionGroups[message.revisionRoot], let index = versions.firstIndex(where: { $0.id == message.id }) {
+        if let position {
             HStack(spacing: 2) {
-                Button { model.showRevision(versions[index - 1]) } label: { Image(systemName: "chevron.left") }
-                    .disabled(index == 0 || model.activeTaskInRoom)
+                Button {
+                    if let id = position.previous { model.showRevision(id, in: message.roomID) }
+                } label: { Image(systemName: "chevron.left") }
+                    .disabled(position.previous == nil || model.activeTaskInRoom)
                     .accessibilityLabel("Previous version")
-                Text("\(index + 1) of \(versions.count)").font(.caption).monospacedDigit().foregroundStyle(.secondary)
-                Button { model.showRevision(versions[index + 1]) } label: { Image(systemName: "chevron.right") }
-                    .disabled(index == versions.count - 1 || model.activeTaskInRoom)
+                Text("\(position.number) of \(position.total)")
+                    .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                Button {
+                    if let id = position.next { model.showRevision(id, in: message.roomID) }
+                } label: { Image(systemName: "chevron.right") }
+                    .disabled(position.next == nil || model.activeTaskInRoom)
                     .accessibilityLabel("Next version")
             }
             .buttonStyle(.borderless)
@@ -538,6 +614,9 @@ struct RoutingLine: View {
     let message: Message
 
     var body: some View {
+        #if SHADOWCODE_ROOM_PROBE
+        let _ = RoomTrace.mark("routing.body")
+        #endif
         let tasks = model.tasks(for: message)
         if !tasks.isEmpty {
             HStack(spacing: 10) {
@@ -546,7 +625,11 @@ struct RoutingLine: View {
                     HStack(spacing: 4) {
                         if let agent = model.agent(task.ownerAgentID) { AgentAvatar(agent, size: 14) }
                         Text(model.agent(task.ownerAgentID)?.name ?? "an agent")
-                        Image(systemName: TaskStateLabel.symbol(task.state)).foregroundStyle(.secondary)
+                        if task.state == .failed {
+                            TaskStateLabel(state: task.state)
+                        } else {
+                            Image(systemName: TaskStateLabel.symbol(task.state)).foregroundStyle(.secondary)
+                        }
                     }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(model.agent(task.ownerAgentID)?.name ?? "An agent"), \(task.state.label)")
@@ -667,32 +750,131 @@ struct EditMessageSheet: View {
     }
 }
 
+/// Preserve the exact operation selected in the menu. Regeneration creates a
+/// conversation version, while a retry depends on the previous attempt.
+enum RepeatRequest {
+    case retry(TaskRecord)
+    case regenerate(Message)
+
+    var title: String {
+        switch self {
+        case .retry: "Retry"
+        case .regenerate: "Regenerate"
+        }
+    }
+
+    @MainActor func participant(in model: AppModel) -> AgentRecord? {
+        let owner: String, roomID: String
+        switch self {
+        case .retry(let task):
+            guard task.state.isTerminal, !model.onOtherVersion(task) else { return nil }
+            owner = task.ownerAgentID
+            roomID = task.roomID
+        case .regenerate(let reply):
+            guard case .agent(let id) = reply.sender, reply.complete, reply.taskID != nil else { return nil }
+            owner = id
+            roomID = reply.roomID
+        }
+        guard let agent = model.agent(owner), !agent.isRemoved,
+              let room = model.rooms.first(where: { $0.id == roomID }),
+              !room.isArchived, room.agentIDs.contains(owner) else { return nil }
+        return agent
+    }
+
+    @MainActor func isBusy(in model: AppModel) -> Bool {
+        if case .regenerate = self { return model.activeTaskInRoom }
+        return false
+    }
+
+    @MainActor func alreadyRetried(in model: AppModel) -> Bool {
+        if case .retry(let task) = self { return model.wasRetried(task) }
+        return false
+    }
+
+    /// A menu or question may outlive a change to the roster.
+    @MainActor func send(in model: AppModel, confirmedGrokBot: Bool) {
+        if alreadyRetried(in: model) {
+            model.error = UserFacingError(message: "This task was already retried.", nextStep: "Check Activity for the latest attempt.")
+            return
+        }
+        guard let agent = participant(in: model), (agent.kind == .grokBot) == confirmedGrokBot,
+              !isBusy(in: model) else {
+            model.error = UserFacingError(message: "No new request was sent.", nextStep: "Check the room’s participants, current version and running tasks.")
+            return
+        }
+        switch self {
+        case .retry(let task): model.retry(task)
+        case .regenerate(let reply): model.regenerate(reply)
+        }
+    }
+}
+
+/// Keep the question on the row so it survives dismissal of either menu.
+struct RepeatRequestButton: View {
+    @Environment(AppModel.self) private var model
+    let request: RepeatRequest
+    @Binding var pending: RepeatRequest?
+    var interrupted = false
+
+    var body: some View {
+        if request.alreadyRetried(in: model) {
+            Label("Retried", systemImage: "checkmark.circle")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(interrupted ? "This interrupted task was already retried" : "This task was already retried")
+        } else if let agent = request.participant(in: model) {
+            Button(request.title) {
+                guard let current = request.participant(in: model), !request.isBusy(in: model) else { return }
+                if current.kind == .grokBot { pending = request }
+                else { request.send(in: model, confirmedGrokBot: false) }
+            }
+            .disabled(request.isBusy(in: model))
+            .accessibilityLabel(interrupted ? "Retry interrupted task" : request.title)
+            .accessibilityHint(agent.kind == .grokBot
+                               ? "Asks before sending another request to Grok Bot"
+                               : interrupted ? "Starts another attempt. Check completed actions first." : "")
+        }
+    }
+}
+
+extension View {
+    @MainActor func confirmGrokBotRepeat(_ pending: Binding<RepeatRequest?>, model: AppModel) -> some View {
+        confirmationDialog("Send this task to Grok Bot again?",
+                           isPresented: Binding(get: { pending.wrappedValue != nil }, set: { if !$0 { pending.wrappedValue = nil } }),
+                           titleVisibility: .visible, presenting: pending.wrappedValue) { request in
+            Button("Send Again") { request.send(in: model, confirmedGrokBot: true) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("The previous run may still finish in Grok Bot. Sending another request can repeat the work and count toward your plan.")
+        }
+    }
+}
+
 struct TaskRetryButton: View {
     @Environment(AppModel.self) private var model
+    @State private var pendingRetry: RepeatRequest?
     let taskID: String?
 
     var body: some View {
         if let task = model.roomTasks.first(where: { $0.id == taskID }), task.state.isTerminal {
-            let alreadyRetried = model.roomTasks.contains {
-                $0.id != task.id && $0.branchID == task.branchID && $0.dependencies.contains(task.id)
-                    && $0.state != .cancelled && $0.state != .failed
-            }
             if model.onOtherVersion(task) {
                 OpenTaskVersionButton(task: task).controlSize(.small)
-            } else if alreadyRetried {
-                Label("Retried", systemImage: "checkmark.circle")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel("This interrupted task was already retried")
             } else {
-                Button("Retry") { model.retry(task) }
+                RepeatRequestButton(request: .retry(task), pending: $pendingRetry, interrupted: true)
                     .controlSize(.small)
-                    .accessibilityLabel("Retry interrupted task")
-                    .accessibilityHint("Runs one retry without repeating already-approved actions")
+                    .confirmGrokBotRepeat($pendingRetry, model: model)
             }
         }
     }
 }
+
+#if SHADOWCODE_ROOM_PROBE
+extension AppModel {
+    /// Use the same ordering as the actual queue, including active tasks first.
+    package var probeOpenTasks: [TaskRecord] { TaskStrip.ordered(roomTasks) }
+}
+#endif
 
 /// Keep the composer and conversation reachable even when hundreds of turns are held.
 struct TaskStrip: View {
@@ -707,28 +889,55 @@ struct TaskStrip: View {
     }
 
     var body: some View {
+        #if SHADOWCODE_ROOM_PROBE
+        let _ = RoomTrace.mark("taskStrip.body", count: model.roomTasks.count)
+        #endif
         let open = Self.ordered(model.roomTasks)
         if !open.isEmpty {
+            // Keep the task ID as identity when work moves. Position distinguishes
+            // repeated prompts in the accessibility list, even across a scroll.
+            let multiple = open.count > 1
+            let items = open.indices.lazy.map { (task: open[$0], position: $0 + 1) }
+            let rows = ForEach(items, id: \.task.id) { item in
+                TaskStripRow(task: item.task, position: multiple ? item.position : nil).equatable()
+            }
             VStack(alignment: .leading, spacing: 6) {
                 if open.count > 3 {
                     Text("\(open.count) open tasks").font(.caption.weight(.medium)).foregroundStyle(.secondary)
                     ScrollView {
-                        LazyVStack(spacing: 6) { ForEach(open) { row($0) } }
+                        LazyVStack(spacing: 6) { rows }
                     }
                     .frame(height: queueHeight)
                     .accessibilityLabel("Open tasks")
                 } else {
-                    ForEach(open) { row($0) }
+                    rows
                 }
             }
             .padding(.horizontal, 16).padding(.vertical, 8)
             .background(.bar)
         }
     }
+}
 
-    private func row(_ task: TaskRecord) -> some View {
+// A growing queue often leaves the visible tasks unchanged. Keep the native
+// controls on the row and observe the agent and branch here, as in MessageRow.
+private struct TaskStripRow: View, Equatable {
+    @Environment(AppModel.self) private var model
+    let task: TaskRecord
+    let position: Int?
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.position == rhs.position && lhs.task == rhs.task
+    }
+
+    var body: some View {
         let agent = model.agent(task.ownerAgentID)
         let name = agent?.name ?? "agent"
+        let subject = if let position {
+            "\(name)’s task \(position), \(task.objective)"
+        } else {
+            "\(name)’s task, \(task.objective)"
+        }
         return HStack(spacing: 8) {
             if let agent { AgentAvatar(agent, size: 16) }
             TaskStateLabel(state: task.state)
@@ -737,15 +946,15 @@ struct TaskStrip: View {
             if task.state == .running { ModelSlotLine(agentID: task.ownerAgentID, short: true) }
             Text("\(task.turnsUsed)/\(task.budget.maxTurns) turns").font(.caption).monospacedDigit().foregroundStyle(.secondary)
             if model.onOtherVersion(task) {
-                OpenTaskVersionButton(task: task).controlSize(.small)
+                OpenTaskVersionButton(task: task, position: position).controlSize(.small)
             } else if task.state == .paused {
                 Button("Resume") { model.resume(task) }.controlSize(.small)
-                    .accessibilityLabel("Resume \(name)’s task, \(task.objective)")
+                    .accessibilityLabel("Resume \(subject)")
             }
             Button { model.stop(task) } label: { Label("Stop", systemImage: "stop.fill") }
                 .labelStyle(.iconOnly).controlSize(.small)
                 .help("Stop this task")
-                .accessibilityLabel("Stop \(name)’s task, \(task.objective)")
+                .accessibilityLabel("Stop \(subject)")
         }
     }
 }

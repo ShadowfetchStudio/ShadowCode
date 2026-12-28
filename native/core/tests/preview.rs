@@ -96,7 +96,7 @@ async fn finds_background_urls_and_project_listeners_but_not_others() {
     let project = service.workspace().unwrap();
     // A project process listening on loopback (like `vite` in a subfolder).
     fs::create_dir(project.join("web")).unwrap();
-    let (_inside, inside_port) = dev_server(&project.join("web"));
+    let (listener, inside_port) = dev_server(&project.join("web"));
     // The same outside the project: not this project's server.
     let elsewhere = root.path().join("elsewhere");
     fs::create_dir(&elsewhere).unwrap();
@@ -135,11 +135,18 @@ async fn finds_background_urls_and_project_listeners_but_not_others() {
     assert_eq!(inside["source"], "process");
     assert_eq!(inside["listening"], true);
     assert_eq!(inside["url"], format!("http://localhost:{inside_port}/"));
-    // The executable's own name: python3 on Linux, python3.13 (say) on macOS.
-    assert!(
-        inside["process"].as_str().unwrap().starts_with("python3"),
-        "{inside}"
-    );
+    assert_eq!(inside["pid"], listener.0.id(), "{inside}");
+    let process = inside["process"].as_str().unwrap();
+    // A framework python3 can exec Python.app and retain the listener PID.
+    if cfg!(target_os = "macos") && process == "Python" {
+        let command = Path::new(inside["command"].as_str().unwrap());
+        assert!(
+            command.is_absolute() && command.ends_with("Python.app/Contents/MacOS/Python"),
+            "{inside}"
+        );
+    } else {
+        assert!(process.starts_with("python3"), "{inside}");
+    }
     let printed = by_port(printed_port).unwrap();
     assert_eq!(printed["source"], "background");
     assert_eq!(

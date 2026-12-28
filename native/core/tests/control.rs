@@ -53,6 +53,13 @@ async fn private_socket_shares_engine_without_changing_desktop_selection() {
         .await
         .unwrap();
     let server = Server::start(service.clone()).unwrap();
+    #[cfg(debug_assertions)]
+    if let Some(root) = option_env!("SHADOWCODE_TEST_CONTROL_ROOT") {
+        assert_eq!(
+            server.endpoint().path().parent(),
+            Some(std::path::Path::new(root))
+        );
+    }
     assert_eq!(
         fs::metadata(server.endpoint().path()).unwrap().mode() & 0o777,
         0o600
@@ -662,18 +669,12 @@ async fn closing_view_interrupts_pending_owner_discovery() {
 }
 
 fn descriptor_count() -> usize {
-    std::fs::read_dir(if cfg!(target_os = "linux") {
-        "/proc/self/fd"
-    } else {
-        "/dev/fd"
-    })
-    .map(|entries| entries.count())
-    .unwrap_or(0)
+    support::fd_count(std::process::id()).expect("measure open descriptors")
 }
 
 #[tokio::test]
 async fn attach_close_loop_does_not_grow_descriptors() {
-    // /proc/self/fd counts the whole process. Other concurrent tests own
+    // The descriptor count covers this whole process. Other concurrent tests own
     // sockets/databases too, so measure in an isolated test process.
     if std::env::var_os("SHADOWCODE_CONTROL_FD_TEST_CHILD").is_none() {
         let output = std::process::Command::new(std::env::current_exe().unwrap())

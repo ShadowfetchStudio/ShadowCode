@@ -484,6 +484,46 @@ import Testing
         await app.close()
     }
 
+    @Test func latePinMeasurementRespectsNewerNavigation() async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        let page = GrowingPage()
+        page.height = 676
+        let view = HostedView(GrowingPageView(page: page), model: app.model, size: CGSize(width: 400, height: 676))
+        defer { view.close() }
+        await view.settle()
+        page.place.leave()
+        page.position.scrollTo(y: 80)
+        await view.settle(0.3)
+        let requested = ContinuousClock.now
+        let corrected = try #require(page.place.pinDestination(offset: 380.96, since: requested))
+        #expect(abs(corrected - 412.96) < 2)
+        let clipped = try #require(page.place.pinDestination(offset: -19.10, since: requested))
+        #expect(abs(clipped - 12.90) < 2)
+        #expect(page.place.pinDestination(offset: 600, since: requested) == 524)
+        #expect(page.place.pinDestination(offset: -160, since: requested) == 0)
+        #expect(page.place.pinDestination(offset: 48, since: requested) == nil)
+        #expect(page.place.pinDestination(offset: 1, since: requested) == nil)
+        #expect(page.place.pinDestination(offset: 380.96, since: requested - .seconds(1)) == nil)
+        page.place.jump()
+        #expect(page.place.pinDestination(offset: 380.96, since: requested) == nil)
+        let list = try #require(view.views(NSScrollView.self).first)
+        let keyRequest = ContinuousClock.now
+        let previous = PagePlace.scrollKeyIsRecent
+        defer { PagePlace.scrollKeyIsRecent = previous }
+        PagePlace.scrollKeyIsRecent = { true }
+        list.contentView.scroll(to: NSPoint(x: 0, y: 70))
+        list.reflectScrolledClipView(list.contentView)
+        await view.settle(0.15)
+        PagePlace.scrollKeyIsRecent = { false }
+        #expect(page.place.pinDestination(offset: 100, since: keyRequest) == nil)
+        let next = ContinuousClock.now
+        #expect(page.place.pinDestination(offset: 100, since: next) != nil)
+        NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: list)
+        #expect(page.place.pinDestination(offset: -19.10, since: next) == nil)
+        #expect(page.place.pinDestination(offset: 380.96, since: next) == nil)
+        await app.close()
+    }
+
     /// The same in a room, for Find and for a pinned message.
     @Test(.timeLimit(.minutes(1)), arguments: [false, true], systems) func aRoomJumpsWhileAReplyGrows(find: Bool, system: Bool) async throws {
         let current = ConversationView.isCurrentSystem
@@ -734,6 +774,19 @@ import Testing
 
     // MARK: SC-036
 
+    @Test func anExpiredCountdownCannotSpeakPositiveTime() async throws {
+        let start = ContinuousClock.now
+        let undo = SpokenTimer("Undo", until: start + .seconds(30))
+        #expect(undo.seconds(now: Date.now.addingTimeInterval(60), instant: start + .seconds(5)) == 25)
+        let app = try await InterfaceFixture(agents: [])
+        let timer = HostedView(SpokenTimer("Expired", until: Date.now.addingTimeInterval(-35)),
+                               model: app.model, size: CGSize(width: 300, height: 80))
+        defer { timer.close() }
+        let value = await timer.elements().first { $0.label == "Expired" }?.value
+        #expect(value == SpokenTimer.spoken(0))
+        await app.close()
+    }
+
     @Test func timersSpeakTheTimeLeft() async throws {
         let app = try await InterfaceFixture(agents: ["Ada"])
         let room = try await app.room("One")
@@ -746,7 +799,9 @@ import Testing
         app.model.deleteRoom(other)
         #expect(await eventually { app.model.pendingDeletion != nil })
         let banner = HostedView(UndoDeleteBanner(), model: app.model, size: CGSize(width: 600, height: 300))
-        let undo = await banner.elements().first { $0.label == "Time left to undo" }
+        let elements = await banner.elements()
+        #expect(elements.contains { ($0.label + $0.value).contains("Quitting ends Undo") })
+        let undo = elements.first { $0.label == "Time left to undo" }
         #expect(undo?.value.contains("second") == true, "\(String(describing: undo?.value))")
         banner.close()
         let queue = ModelQueueSnapshot(active: ModelSlotEntry(agentID: "ada", modelID: "m", enqueuedAt: .now.addingTimeInterval(-130),
@@ -801,6 +856,84 @@ import Testing
 
     // MARK: SC-050
 
+    @Test func proseKeepsMarkdownBoundariesWhileGrowing() {
+        let first = "Read **this** [guide](https://example.org) and `file`  "
+        let text = first + "\nnext line.\n\n  # Title\n+3. Signed\n-2. Negative\n* List\n> Quote\n" +
+            "Résumé\n\u{2003}\n  leading space  \n\nFollows\n" +
+            "  ```swift\nAlpha\n\n# Literal\n"
+        let prefix: [MarkdownBlock] = [
+            .paragraph(first + "\nnext line."), .heading(1, "Title"),
+            .numbered(3, "Signed"), .numbered(-2, "Negative"), .bullet("List"), .quote("Quote"),
+            .paragraph("Résumé"), .paragraph("  leading space  "), .paragraph("Follows")
+        ]
+        let code = "Alpha\n\n# Literal"
+        #expect(MarkdownBlock.parse(text) == prefix + [.code("swift", code + "\n", closed: false)])
+        let finished = prefix + [.code("swift", code, closed: true)]
+        for tail in ["And", "And then", "And then **more**. "] {
+            #expect(MarkdownBlock.parse(text + "```\n" + tail) == finished + [.paragraph(tail)])
+        }
+    }
+
+    @Test func markdownLineBreaksKeepTheOriginalBytes() {
+        let pieces = ["", "\n", "\n\n", "\r", "\r\n", "\0", "  ", "e\u{301}",
+                      "é", "\u{2028}", "👩🏽‍💻", "## Text", "\n```swift\n", "```\n"]
+        for left in pieces {
+            for right in pieces {
+                let text = left + right
+                let expected = text.components(separatedBy: "\n").map { Array($0.utf8) }
+                #expect(MarkdownBlock.lines(text).map { Array($0.utf8) } == expected)
+            }
+        }
+        let body = String(repeating: "α👩🏽‍💻e\u{301} ", count: 12_000)
+        let unfinished = "```swift\n" + body + "\n\n"
+        #expect(MarkdownBlock.parse(unfinished) == [.code("swift", body + "\n\n", closed: false)])
+        #expect(MarkdownBlock.parse(unfinished + "```\nTail") ==
+                [.code("swift", body + "\n", closed: true), .paragraph("Tail")])
+    }
+
+    @Test func groupedCodeRespectsTheLongCodeStyleBoundary() {
+        func group(_ body: String, growing: Bool = false) -> MarkdownGroup {
+            MarkdownGroup(blocks: [MarkdownBlockView(block: .code("swift", body, closed: false),
+                                                      growing: growing, longCodeIsPlain: true)], linkNotice: .constant(nil))
+        }
+        // Equal Swift strings can cross the UTF-8 byte limit in different forms.
+        let short = String(repeating: "\u{e9}", count: 3_000)
+        let long = String(repeating: "e\u{301}", count: 3_000)
+        #expect(short == long)
+        #expect(group(short) != group(long))
+        #expect(group(short, growing: true) != group(short))
+        #expect(group(short, growing: true) == group(long, growing: true))
+    }
+
+    private struct MarkdownSample: View {
+        let holder: LongReply
+        var body: some View { MarkdownView(text: holder.text) }
+    }
+
+    @Test func longRepliesUpdateTheMiddleAndTailWithoutLosingParagraphs() async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        var paragraphs = (1...65).map { "Section \($0) ends here" }
+        let holder = LongReply(paragraphs.joined(separator: "\n\n"))
+        let view = HostedView(MarkdownSample(holder: holder), model: app.model, size: CGSize(width: 640, height: 2_600))
+        func sections() async -> [String] {
+            await view.elements().filter { $0.role == "AXStaticText" }.map { $0.value.isEmpty ? $0.label : $0.value }
+        }
+        #expect(await eventually { await sections() == paragraphs })
+        paragraphs[31] = "A revised middle section"
+        paragraphs[32] = "Another revision"
+        paragraphs[64] += " with a final word"
+        holder.text = paragraphs.joined(separator: "\n\n")
+        #expect(await eventually { await sections() == paragraphs })
+        paragraphs.removeLast(33)
+        holder.text = paragraphs.joined(separator: "\n\n")
+        #expect(await eventually { await sections() == paragraphs })
+        paragraphs.append("A new section after shortening")
+        holder.text = paragraphs.joined(separator: "\n\n")
+        #expect(await eventually { await sections() == paragraphs })
+        view.close()
+        await app.close()
+    }
+
     /// Milliseconds to show one more word at the end of a long reply.
     @Test func oneMoreWordInALongReplyIsCheap() async throws {
         let app = try await InterfaceFixture(agents: ["Ada"])
@@ -823,6 +956,33 @@ import Testing
         #expect(median < whole / 8)
         // Also on this system, where the time is known: the fault this guards against took 31 ms, and now it takes 8 to 10.
         if ConversationView.isCurrentSystem { #expect(median < 20) }
+        // Sample unrelated main-thread work separately, after both gates.
+        // This observation is never deducted from the update time.
+        var idle: [Double] = []
+        for _ in 0..<10 { idle.append(await view.work {}) }
+        print("LONG REPLY idle median \(idle.sorted()[idle.count / 2]) ms")
+        view.close()
+        await app.close()
+    }
+
+    @Test func scrollingReplyKeepsEveryParagraphAfterAppending() async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        let sentence = String(repeating: "The quick brown fox checks a file and reports the result. ", count: 8)
+        var paragraphs = (1...312).map { "Section \($0). " + sentence + "End." } + ["And"]
+        let holder = LongReply(paragraphs.joined(separator: "\n\n"))
+        let view = HostedView(LongReplyView(holder: holder), model: app.model, size: CGSize(width: 760, height: 700))
+        await view.settle()
+        for index in 0..<30 {
+            let addition = " word\(index)"
+            paragraphs[312] += addition
+            holder.text += addition
+            await Task.yield()
+        }
+        let observed = await view.elements().filter { $0.role == "AXStaticText" }.map { $0.value.isEmpty ? $0.label : $0.value }
+        #expect(observed.count == paragraphs.count)
+        // Report an index on failure instead of logging an entire transcript.
+        let mismatch = paragraphs.indices.first { !observed.indices.contains($0) || observed[$0] != paragraphs[$0] }
+        #expect(mismatch == nil)
         view.close()
         await app.close()
     }

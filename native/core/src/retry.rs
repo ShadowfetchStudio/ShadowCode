@@ -150,8 +150,8 @@ pub fn classify(error: &anyhow::Error) -> Option<Reason> {
 }
 
 /// `Retry-After-Ms` (fractional milliseconds, sent by some OpenAI-style
-/// providers) or `Retry-After` in whole seconds. HTTP dates are ignored and
-/// the computed backoff is used instead.
+/// providers) or `Retry-After` in seconds. HTTP dates are ignored and the
+/// computed backoff is used instead. Excessive waits tell the planner to stop.
 pub fn retry_after(headers: &reqwest::header::HeaderMap) -> Option<Duration> {
     let read = |name: &str| {
         headers
@@ -160,9 +160,17 @@ pub fn retry_after(headers: &reqwest::header::HeaderMap) -> Option<Duration> {
             .and_then(|v| v.trim().parse::<f64>().ok())
             .filter(|v| v.is_finite() && *v >= 0.0)
     };
-    read("retry-after-ms")
-        .map(|ms| Duration::from_secs_f64(ms / 1000.0))
-        .or_else(|| read("retry-after").map(Duration::from_secs_f64))
+    let seconds = read("retry-after-ms")
+        .map(|ms| ms / 1000.0)
+        .or_else(|| read("retry-after"))?;
+    // Keep excessive waits above the limit even on overflow or rounding
+    // to the nearest nanosecond. None would authorize ordinary backoff.
+    let excessive = seconds > MAX_RETRY_AFTER.as_secs_f64();
+    let wait = Duration::try_from_secs_f64(seconds).unwrap_or(Duration::MAX);
+    if excessive && wait == MAX_RETRY_AFTER {
+        return Some(Duration::MAX);
+    }
+    Some(wait)
 }
 
 /// A number in `[0, 1)` for jitter; not cryptographic.
@@ -309,5 +317,59 @@ mod tests {
             "Wed, 21 Oct 2026 07:28:00 GMT".parse().unwrap(),
         );
         assert_eq!(retry_after(&date), None);
+    }
+
+    #[test]
+    fn retry_after_honours_zero_fractions_and_the_inclusive_limit() {
+        for (seconds, millis, expected) in [
+            ("0", "0", Duration::ZERO),
+            ("0.2505", "250.5", Duration::from_micros(250_500)),
+            ("120", "120000", MAX_RETRY_AFTER),
+            ("121", "121000", Duration::from_secs(121)),
+        ] {
+            let mut headers = reqwest::header::HeaderMap::new();
+            headers.insert("retry-after", seconds.parse().unwrap());
+            assert_eq!(retry_after(&headers), Some(expected));
+            headers.insert("retry-after", "1e300".parse().unwrap());
+            headers.insert("retry-after-ms", millis.parse().unwrap());
+            assert_eq!(retry_after(&headers), Some(expected));
+        }
+        let allowed = plan(&http(429, Some(120), false), 0, 1, 1.0).unwrap();
+        assert_eq!(allowed.delay, MAX_RETRY_AFTER);
+    }
+
+    #[test]
+    fn excessive_retry_after_never_falls_back_or_rounds_down_to_the_limit() {
+        for (name, value) in [
+            ("retry-after", "120.0000000001"),
+            ("retry-after-ms", "120000.0000001"),
+            ("retry-after", "121"),
+            ("retry-after-ms", "120001"),
+            ("retry-after", "18446744073709551616"),
+            ("retry-after-ms", "18446744073709551616000"),
+        ] {
+            let mut headers = reqwest::header::HeaderMap::new();
+            headers.insert("retry-after", "0".parse().unwrap());
+            headers.insert(name, value.parse().unwrap());
+            let error = anyhow::Error::new(ModelFailure::Http {
+                status: 429,
+                retry_after: retry_after(&headers),
+                local: false,
+                message: "Provider is busy".into(),
+            });
+            assert!(plan(&error, 0, 1, 1.0).is_none(), "{name}: {value}");
+        }
+    }
+
+    #[test]
+    fn invalid_retry_after_is_ignored_in_either_unit() {
+        for value in ["-1", "NaN", "inf", "1e999"] {
+            let mut headers = reqwest::header::HeaderMap::new();
+            headers.insert("retry-after", value.parse().unwrap());
+            assert_eq!(retry_after(&headers), None);
+            headers.insert("retry-after-ms", value.parse().unwrap());
+            headers.insert("retry-after", "3".parse().unwrap());
+            assert_eq!(retry_after(&headers), Some(Duration::from_secs(3)));
+        }
     }
 }

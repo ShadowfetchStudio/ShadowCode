@@ -1,3 +1,191 @@
+# Build 1299 · Reliability · Initial independent review, 27 December 2026
+
+Nathan Brooks gave **77/100** and withheld approval. The independently delivered Markdown is reproduced below with trailing whitespace removed. The original is preserved under board97/reviews/sc1299-v1/07/ with SHA-256 `b90562f08152862dc905238fe47fcec34d3f0a2e45dff22d7e11d8d32d212555`. Each assessment covers the evidence available when the reviewer signed off.
+
+# ShadowCode reliability review
+
+Nathan Brooks · Role 07 · Initial private round · 2026-12-27T16:24:58+00:00
+
+**BLOCKED · 77/100**
+
+## Executive summary
+
+Replayed 22 room trials, 80 exits and reopens and 18,400 sends from saved measurements. All 40 graceful and 40 forced exits reported 230 paused, one interrupted, zero pending approvals and zero fixture writes on reopen. Three diagnostic first sends exceeded 50 ms. The qualification set had none. Stamped tests recorded 318 passes and two skips with separate release benchmark passes. Rust host logs recorded 1,522 passed and 20 ignored across 95 suites plus a separate loopback pass. No new test process or application was launched.
+
+The pre-migration copy is best effort even though the README describes it unconditionally. The recovery dialog also attributes an unmarked file to ShadowCode on its name alone. These are verified discrepancies, with no observed loss of accepted messages. The probes killed a process after settlement, leaving physical media failure and interruption during publication unproved.
+
+The immediate decision is to keep production paused. Resolve the migration warning before relying on rollback. Preserve compatibility with older backups while making the source of each choice clear. I found no verified loss of user work in this sample.
+
+## Candidate and scope
+
+Private read-only review of review/board97-sc, 3.0.2 build 1299. Saved test-only Mac room runs report macOS 27.3.1, arm64, 24 GiB. Portable host tests are separate. Evidence cutoff 2026-12-27T16:24:58+00:00.
+
+- Source commit `6f5e79574318a3016e974d0062c5f4f386e1cabd`
+- Archive SHA-256 `f4335dc09d1c5c49c0e4ac93eb1c157fe46fa42969605ef7d5f54b3631f251ec`
+- Rubric SHA-256 `17a80d9ec6c8e209dc225c947ebc209cd474c72684c28217f5ed841c8d92ee64`
+- Archived Mac executable SHA-256 `704a7bc9b3877398234825e3c44d8656d4a081e3345f64da0aa2f7ead19f9484`
+
+The archive contains the test app. Saved room probes used the matching executable and isolated fixture agents. The Swift control-style runner and portable tests have their own execution contexts. I used only the completed records available for this build. No user profile, credentials, network service, installation or production operation was involved in this review.
+
+## Initial marks
+
+### Durability and ownership · 26/30
+
+All 80 room cycles matched on order and quantity, including 40 SIGKILL restarts. Store.swift 1458–1514 commits the turn before extending its snapshot. Lines 1702–1738 settle approvals, replies and task state atomically. The 514-row switch passed in the stamped app tests. The three new cross-reader and limit cases had discovery evidence only at cutoff. No hard power-loss result was available.
+
+Deduction of 4 points for unexecuted or unconfirmed cross-reader cases, power interruption and persistence beyond the controlled queue.
+
+### Migration and restoration · 18/25
+
+LibraryBackup.swift 190–267 stages and validates an upgrade before publication, checks the damaged library again and retains the originals. Named tests cover sibling preservation, incomplete rollback and a failing migration. Two gaps affect the choice of recovery source and the availability of an old-format copy. Physical exhaustion during migration and a full restoration on each supported OS remain unverified.
+
+Deduction of 7 points for the documented backup guarantee, ambiguous recovery origin and incomplete physical rollback evidence.
+
+### Bounded work and cancellation · 15/20
+
+The local gateway overflow test released the queue, mixed traffic ended with zero active and waiting requests, and each of 16 streaming cycles recorded one cancellation. Bridge page and cursor limits are explicit. The bridge reply and event paths lack demonstrated bounds under a slow consumer. Repeated outages, delayed shutdown and real-provider cancellation remain open.
+
+Deduction of 5 points for unproven bridge buffer bounds, network failure recovery and cancellation latency during a stall.
+
+### Lifecycle and diagnostics · 13/15
+
+The saved app tests show draft conflicts and failed writes preventing quit, with retry available. Coordinator.swift 242–317 drains startup, edits and sessions and retires the writer before releasing its lock. The 565-room run completed. No terminal evidence covers sustained fault logging or all shutdown waits under simultaneous device and network failures.
+
+Deduction of 2 points for outstanding shutdown contention and long-duration diagnostic evidence.
+
+### Operational verification · 5/10
+
+The test archive, 22 trial identities, raw room logs, focused checks and portable host suites are independently traceable. A completed full core receipt, the mandatory eight-hour soak and cross-platform customer runs were unavailable in the assigned evidence at cutoff.
+
+Deduction of 5 points for incomplete full-suite, sustained and real-platform verification.
+
+## Evidence and independent checks
+
+All evidence paths below are relative to `projects/board97`. Product source references are relative to `projects/shadowcode-board97`. Swift file names are under `macos/Sources/ShadowCodeKit` unless otherwise qualified.
+
+### Interruption, restart and persistence
+
+I rehashed the six references in `evidence/endurance/scq07-freeze/freeze.json`, checked the ZIP executable against each trial and matched the recorded harness digest to `macos/scripts/room-quit.py`. Each of the 22 start records had the frozen commit, clean state and correct harness and tool digests. The receipt field for uncommitted changes is the literal string “no”. An initial Boolean comparison failed, so I checked the producer at `room-tool.py` lines 151–152 and 338 and verified the actual value in every record.
+
+I checked all 176 per-trial artifact hashes plus the 22 raw run logs. For each profile I compared its raw nanosecond values with the recorded cycle and fill, verified the exit status and independently matched the reopened state. Each quit log included Cancel followed by Quit. Each forced exit recorded signal 9. Every verification exited successfully. The observer reported zero drops throughout.
+
+| Room family under evidence/sc/room | Trials | Quit / kill | Sends | Sends over 50 ms | Longest send |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| scq07-q, qualification at 10,000 prior messages | 3 | 15 / 15 | 6,900 | 0 | 43.013834 ms |
+| scq07-m, diagnostic matrix | 16 | 16 / 16 | 7,360 | 2 | 426.372042 ms |
+| scq07-r, histories of 0, 1,000 and 10,000 | 3 | 9 / 9 | 4,140 | 1 | 81.151417 ms |
+
+The three diagnostic delays are visible at `scq07-m-lwiu/run.log:34`, `scq07-m-lwit/run.log:36` and `scq07-r-1000/run.log:116`. They were measured before the subsequent kill. No cause is inferred from their association with the kill group. The separate `runs/opt-scq07-sc-queue/stdout.log:6–8` recorded a 98.202292 ms send at position 273 of a 500-item fill. These observations are retained even where the test exited successfully.
+
+The harness at `macos/scripts/room-quit.py:68–110,276–283,351–368` checks persisted task ownership, transcript, dispatch order, marker and approval state. I reviewed that logic and replayed the saved output. I did not independently reopen the databases. The app probe at `macos/Sources/ShadowCode/RoomProbe.swift:80–126,206–247` kills only after settlement and stream cancellation. The verify branch reports the recovered counts. The distinct Resume Paused flow requires its own evidence. Zero writes here means the fixture's proposed note was absent.
+
+### Paused queue and ownership
+
+`Coordinator/Coordinator.swift:1002–1005` delegates to the writer for a short read and otherwise uses the display connection. `Persistence/Store.swift:1041–1129,1344–1390` checks the writer's data version and transaction state, rejects pending task additions or mixed states for the large paused cache, and reads fresh bounded rows under a single read transaction. The special path above 512 messages checks a maximum of 1,024 rows and 1 MiB across three payload columns. I do not assume a global memory cap. The fallback, task mutation hook in `Persistence/SQLite.swift:164–171`, and commit-before-cache order reduce stale-read risk.
+
+`evidence/sc/runs/opt-scq07-sc-shots/stdout.log:55–57` shows selection and load after returning in 0.055088833 seconds, with 514 messages, 514 tasks in the room and 514 global matches. The test also checks body order and task IDs in `macos/Tests/ShadowCodeAppTests/AppTests.swift:451–466`. The pinned reader, other-writer edits and size boundaries in `macos/Tests/ShadowCodeKitTests/DisplaySnapshotTests.swift:348–466` appear at inventory lines 1090–1091 and 1097. The live `sc_6f5e7957_f433_001-core` lacked a terminal result at cutoff. Discovery alone earns no execution credit.
+
+### Restoration, lifecycle and failure handling
+
+- `Persistence/LibraryRepair.swift:21–65,82–135` checks file identity, link count, fingerprints and the pending repair record. `Persistence/LibraryBackup.swift:128–179,221–267,316–378` inspects a private image, retains uncertain WAL input, verifies schema and stages the replacement. `Persistence/RecoveryCopy.swift:33–78` commits a saved-edit event and link together and revalidates identity on reveal.
+- `evidence/sc/runs/scq07-named/stdout.log:24–29,62–63` records sibling preservation, a simulated incomplete rollback, migration failure and fallback from an unreadable selection. The rollback test calls the publication helper directly. It cannot establish successful recovery from a physical volume failure.
+- `macos/Sources/ShadowCodeApp/ShadowCodeScene.swift:28–62` checks submissions, in-progress work and drafts before quit. `Model/AppModel.swift:1188–1202` waits for deliveries and unsaved text. `Coordinator/Coordinator.swift:242–325,1341–1367` coalesces shutdown and retries and offers another save before discarding live reply bodies. `Persistence/Store.swift:349–368,1415–1429` disables late writes and checks retry lineage. The stamped log at lines 25, 244, 340, 771 and 962–970 covers late setup checks, draft conflicts, write retry and startup recovery. The exit backtrace after line 1003 comes from the test runner's explicit exit probe in `AppTests.swift:11–27`. It is not evidence of a customer crash.
+- `Bridge/ShadowBridge.swift:190–193,470–536,702–739,776–824` limits page attempts, retires stale sessions and records events with their cursors. Named tests at lines 5–13 exercise rejected replies and stuck cursors. `Bridge/MCPClient.swift:106–125,183–207,303–349` configures timeouts, obtains the entire ordinary response before parsing and supplies events via an asynchronous stream. See the unverified load concern below.
+- `evidence/sc/runs/opt-scq07-sc-stress/stdout.log:6–15,76–85` records 272 requests over three short rounds, gateway overflow recovery, 565 rooms, 1,695 turns, 142 undo operations, and a separate mixed run with 150 successes, 39 cancellations and zero active, waiting or open at its end. The export log at lines 5–8 confirms the ordered export test above 100,000 messages. Stamped skips at lines 826 and 863 have separate benchmark passes at `opt-scq07-sc-bench/stdout.log:73,101`.
+- Portable `native/core/src/data.rs:584–630,743–770,1277–1455` flushes backup directories, preserves an incomplete rollback marker and checks staged files. I summed the 95 terminal Rust summaries in `sc_6f5e7957_f433_001-legacy/stdout.log`. Lines 212–218, 232, 408–410, 536–540 and 1007–1028 cover backup ownership, failed sync and rollback, retry timing and restoration. The silent-download case passed separately in `sc_6f5e7957_f433_001-loopback/stdout.log:5–7`. Host results do not establish Windows or Linux filesystem behavior.
+
+## Confirmed defects
+
+### R07-01 · P2 medium · Migration and rollback assurance
+
+**Evidence.** `README.md:285–294` says ShadowCode copies the library before an update changes its format. `Persistence/LibraryBackup.swift:93–96` rejects insufficient space. `Persistence/Store.swift:223–239,401–411` logs the backup error and proceeds with independently committed migrations. The exact source fixture in `macos/Tests/ShadowCodeKitTests/LibraryStorageTests.swift:333–338,408–414` explicitly expects version 8 and no copy. This is a confirmed source and documentation discrepancy. I did not execute the fixture or fill a disk.
+
+**Steps and expectation.** Use a disposable version 7 library with a room. Report only 1,000 bytes through the backup space probe while retaining capacity for the schema change. Open it, inspect its schema and list copies. The documented behavior implies an old-format recovery copy before conversion, or an explicit warning if one could not be made.
+
+**Actual and impact.** The caught error goes to the log. Conversion can still succeed without an old-format copy. A person relying on the promise could have no fallback after a later problem. The fixture retains the room. There is no evidence of deleted messages. The manual downgrade guidance in `docs/USER_GUIDE.md:107` mitigates the risk for readers who made an independent copy.
+
+**Correction and verification.** Explain the space condition in the README, persist a visible warning and offer a retry or a deliberate decision to continue when protection fails. Check backup denial, actual volume exhaustion, a failed later migration step, recovery on a subsequent launch and a successful retry with no rotation of unrelated copies. Verify old-version readability of the retained copy and compare room data.
+
+### R07-02 · P3 low · Recovery source identification
+
+**Evidence.** `Persistence/LibraryBackup.swift:25–35,60–78` lists by canonical name and file metadata, while ownership checks apply to rotation. `macos/Sources/ShadowCodeApp/ShadowCodeScene.swift:94–101,140–143` and `Views/RootView.swift:94–106` attribute the offered file to ShadowCode. `macos/Tests/ShadowCodeAppTests/SnapshotTests.swift:150–159` creates a zero-byte, unmarked matching file. The stamped log at lines 934–936 records this rendering. I viewed the saved `recovery-compact-light.png` and confirmed the attribution. Its observed digest was `8add3b9203efe848591ecfcdb17341d6336a627f7b0c884f0f10bf5cb5b7f03c`. The saved plan points to that shot directory. I found no individual freeze hash for this PNG, so the image only corroborates the code.
+
+**Steps and expectation.** Use the snapshot fixture with an unreadable primary and only an empty, date-named sibling. Inspect the recovery prompt. Expect a candidate copy with unverified origin and a clear explanation of when validation occurs.
+
+**Actual and impact.** The screen calls it “a copy that ShadowCode made” before reading it. A person choosing recovery can mistake a filename for proof of origin. Validation still rejects an invalid database. The stamped tests at lines 968–970 show restoration with originals retained and fallback after a changed selection. No destructive restore was observed.
+
+**Correction and verification.** Label unmarked copies as unverified and distinguish source from format validity. Preserve legacy recovery and offer selection among valid copies. Repeat with a marked backup, an empty file, a valid unmarked legacy copy and a differently sourced valid library with a later filename. Verify rejection, explanation, fallback and preservation.
+
+## Fresh adverse cases
+
+- Executed independent replay. For every send above 50 ms, locate its cycle in raw logs and check the actual subsequent signal, reopen status and recovery markers. All three room outliers were first sends in diagnostic kill cycles and recovered.
+- Executed independent replay. Cross the 16 concurrent stream cases with graceful and forced exit separately. Each half had eight cycles with one recorded cancellation, zero observer drops and 230 paused jobs on reopening.
+- Designed only. Start a schema 6 upgrade with too little reported backup space but room for step 7. Inject failure in step 8 and reopen twice. Compare the original, intermediate schema, older retained copies, eligibility for rollback and any visible warning.
+- Designed only. Place an unmarked later-dated valid library from a second disposable project beside an older managed copy, then damage the primary. Inspect source descriptions, choice of copy, confirmation and preserved files without publishing anything.
+- Designed only. Keep an event stream active while another ordinary request delivers data slowly and the store is busy. Quit while reconnecting. Bound memory, shutdown time and cursor continuity and verify one application per event after relaunch.
+
+## Remaining uncertainty and recommendation
+
+The ordinary bridge call reads a whole response. The event producer can continue yielding while the receiver waits on a thread lookup or a store commit. I saw no candidate evidence of a memory ceiling for that combination. I did not observe exhaustion or a hang. Measure outstanding events, buffered bytes and cancellation time under controlled slow replies and blocked writes. Verify recovery from the last committed cursor if a bound is reached.
+
+A process kill after queue settlement does not exercise device power loss, a physical full disk, removal during a repair rename, or interruption between migration steps. Run controlled volume and reader-contention tests with independent byte comparisons and reopen checks. Include the 512/513 and 1,024/1,025 transitions, a concurrent pin and plan edit, mixed completed and paused work, and retry after repeated shutdown.
+
+- R07-01 remains open at P2. Make the migration backup policy truthful and verify the low-space path.
+- Verify R07-02 recovery provenance and address the misleading confirmation.
+- Require complete exact-candidate core, app, shipped-style, package and workflow records with skip reconciliation, including new paused-reader tests.
+- Require a terminal eight-hour active endurance trace with external process checks, recovery and operational fault exercises.
+- Retain required provider, supported-platform, accessibility, hosted, distribution and remaining frozen release gates pending independent proof.
+
+The score reflects my reliability judgment. I place particular value on knowing whether a rollback copy exists and which library a user is about to restore. No visual preference affected scoring. No fixes, future tests or previous builds received credit. The independent gate remains separate from this review.
+
+---
+
+# ShadowCode · 25 December 2026 · Reliability · Nathan Brooks
+
+The second pass appears first. A reviewer’s checkpoint may predate final reruns. Record 16 contains the final execution results. The central disposition in 13 resolves duplicate reports and supersedes interim statuses.
+
+## Nathan Brooks · Independent reliability verification · 25 December
+
+**91/100, up from 60. Verification incomplete.** The original rubric gives durability and ownership 28/30 (+18, guarded cleanup), migration and restoration 23/25 (+10, retention and rollback reproduced), bounded work and cancellation 17/20 (+1, project request ceiling), lifecycle and diagnostics 14/15 (unchanged, recovery advice improved but combined faults remain), operational verification 9/10 (+2, real SQLite and startup tests). Scope is the local working diff on 2b883589. Paths start at macos/.
+
+- **SC25-01 verified.** Sources/ShadowCodeKit/Persistence/LibraryBackup.swift:24–81 and SQLite.swift:425–454 require a regular, marked UUID staging file for sweeping, use exclusive creation, and avoid recursive removal. In scratch/board25/logs/sc-sre-final:111–114 the marked abandoned copy was removed and unowned files and directories survived. Unmarked legacy partials remain by design.
+- **SC25-02 verified.** Store.swift:199–211 defers pruning until migration succeeds. Tests/ShadowCodeKitTests/LibraryStorageTests.swift:475–489 seeds three backups, forces four failed migrations and verifies all three and schema 7 remain. The test passed at sc-sre-final:117–118 alongside successful restore and fourth-copy rotation.
+- **SC25-04 verified for the reported fault.** LibraryBackup.swift:123–139 reports the retained filename when rollback fails. ShadowCodeScene.swift:140–148 restricts unchanged wording to rejected copies. The earlier sc-recovery:160 failed the damaged-copy wording assertion. The corrected runner passed that assertion at sc-sre-final:16 and the injected publication plus WAL failure at lines 115–116. A second check of backup readability is still a proxy for failure stage. Simultaneous loss of access to the backup during rollback needs a separate drill.
+- **Performance challenge.** SC25-03 is substantiated. Bridge/ShadowBridge.swift:367–386 limits cursor cycles and requests. Logs/sc-bridge:86–92,138,154 record three stalled cases, archived filtering and 32 kit plus 5 app passes. A page count does not bound single-response memory or total elapsed time. MCPClient.swift:184–199 still buffers responses. At 1,000 projects a nonterminal page returns a partial result. Test that boundary and cache behavior separately before claiming complete refresh. Coordinator timings do not establish UI resumption.
+
+**Independent runs.** The shared SwiftPM lock blocked sc-sre-second. I stopped only that redundant waiter and used the rebuilt Swift testing bundles directly. Two sandboxed attempts failed scratch checksum file creation at LibraryStorageTests.swift:295. The identical full filter outside the sandbox passed 13 startup and 28 storage/recovery tests, exit 0, sc-sre-final:31–32,99–120. Checksum growth was 8 MB for 512 MB. These are targeted results. Abrupt process death mid-restore, rollback to an older signed app, live network pressure and the complete shipped suite remain outside this pass.
+
+## Independent intake
+
+# Nathan Brooks · Site Reliability Engineering · ShadowCode 2b883589
+
+## Executive summary
+Migration writes are transactional, but the backup lifecycle can remove unrelated files and old recovery points. One restore failure path also hides partial rollback. Paths below start in macos/.
+
+## Initial score and acceptance criteria
+**60/100.** Durability and ownership 10/30 (transactional writes, unsafe cleanup). Migration and restoration 13/25 (checked copy, premature pruning and incomplete rollback). Bounded work and cancellation 16/20 (gateway cap, MCP pages bounded, response buffering open). Lifecycle and diagnostics 14/15 (startup guidance, misleading failure path). Operational verification 7/10 (disposable failure probes, no full restart drill). Full credit requires preserving unrelated data and all prior recovery points through failure, bounded operations, accurate diagnostics and successful fault drills. Keep these weights across rounds.
+
+## Areas inspected and evidence
+Store migrations and WAL control, preflight, retention, startup repair, recovery copies, inference and bridge limits. Sources/ShadowCodeKit/Persistence/Store.swift:346–357 and SQLite.swift:318–328 show per-step transactions. LibraryBackup.swift:42–52,79–90 checks space, integrity and locks. RecoveryCopy.swift:53–58 pairs metadata with activity. Sources/ShadowCodeKit/Inference/Gateway.swift:706–740 cancels and caps non-streaming replies. Bridge/MCPClient.swift:243–261 bounds pagination.
+
+## Confirmed deficiencies and recommended corrections
+1. **P0 · Unrelated directory removed.** During an upgrade, LibraryBackup.swift:38–39 recursively removes all names beginning with the database name plus `.partial-` before checking space. A disposable sibling `library.db.partial-notes/keep.txt` vanished. Generated partials use eight hex characters at line 46. Limit cleanup to known regular staging files, never arbitrary directories or nonmatching names. Apply type checks to rotation at lines 24–32,53 too. Impact requires a naming collision inside the library folder. No real customer data was touched.
+2. **P1 · Lost recovery point on migration failure.** Seed three backups, then fail a schema upgrade before its first commit. LibraryBackup.swift:53 evicts the oldest on creation. Store.swift:206–209 then removes the new copy. Three become two despite unchanged schema. Delay rotation until successful migration. Preserve the pre-upgrade copy on partial progress. Tests/ShadowCodeKitTests/LibraryStorageTests.swift:432–440 seeds only one copy.
+3. **P2 · Incomplete rollback can be reported as unchanged.** LibraryBackup.swift:90–98 ignores failures moving damaged sidecars and database back after publication fails. Sources/ShadowCodeApp/ShadowCodeScene.swift:140–146 claims unchanged if the main path exists even if WAL restoration failed. Track failed moves and report the quarantine filename with recovery instructions, as Store.swift:391–398 does for quarantine. Avoid declaring an unchanged library on uncertain rollback. Source-confirmed path, double failure not injected.
+
+## Potential concerns requiring verification
+MCPClient.swift:184–198 collects a complete response before Support/JSONValue.swift:63 applies its limit. Measure long-lived and oversized JSON and SSE replies with a local fixture before deciding the appropriate streaming cap.
+
+## Required tests, verification coverage and unverified areas
+The isolated Swift probe in workspace scratch/board25/sre07/check-retention.py extracted the real backup and migration control flow with a stub database, stub integrity verification and injected migration failure. Real scratch filesystem result was three backups before, two after, oldest and unrelated marker both absent. No app launched. Repeat with SQLite, three distinct generations, a forced v7 conflict, a successful fourth backup, unrelated files, symlinks and directories. Inject publication plus individual WAL/SHM rollback failures and inspect alerts. Run library tests, interrupted restart, full-disk and older build rollback drills. End-to-end recovery, shipped interface and remote services remain unverified here.
+
+## Initial release recommendation
+**Reject. Verification incomplete.** Preservation and recovery tests are mandatory before reconsideration.
+
+---
+
+## Earlier board record
+
 # ShadowCode: Reliability Review
 
 Reviewer 07, Nathan Brooks, Site Reliability Engineering Director. Round 1. Scope: the Mac app in `macos/`.

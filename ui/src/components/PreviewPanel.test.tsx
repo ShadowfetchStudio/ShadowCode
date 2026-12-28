@@ -55,7 +55,7 @@ afterEach(() => {
 
 function renderPanel() {
   const toast = vi.fn();
-  render(
+  const { container } = render(
     <PreviewPanel
       workspace="/work/demo"
       toast={toast}
@@ -63,18 +63,21 @@ function renderPanel() {
       onMemory={() => {}}
     />,
   );
-  return toast;
+  return { container, toast };
 }
 
 /** A message as the picker in the frame would post it. */
-function fromFrame(data: Record<string, unknown>, origin = PROXY) {
-  const frame = document.querySelector("iframe") as HTMLIFrameElement;
+function fromFrame(
+  data: Record<string, unknown>,
+  origin = PROXY,
+  source = document.querySelector("iframe")?.contentWindow,
+) {
   act(() => {
     window.dispatchEvent(
       new MessageEvent("message", {
         data: { source: "shadowcode-preview", version: 1, ...data },
         origin,
-        source: frame.contentWindow,
+        source,
       }),
     );
   });
@@ -104,7 +107,23 @@ it("over remote access explains that the preview is local", () => {
 });
 
 it("opens a detected server and only trusts its own frame", async () => {
-  const toast = renderPanel();
+  const errors = vi.spyOn(console, "error");
+  const { container, toast } = renderPanel();
+  const received: unknown[] = [];
+  // Capture load before React sends hello. Keep about:blank offline and give
+  // this frame the proxy origin so happy-dom checks and delivers postMessage.
+  container.addEventListener(
+    "load",
+    ({ target }) => {
+      if (!(target instanceof HTMLIFrameElement)) return;
+      const picker = target.contentWindow;
+      if (!picker) return;
+      vi.spyOn(picker.location, "origin", "get").mockReturnValue(PROXY);
+      vi.spyOn(picker, "postMessage");
+      picker.addEventListener("message", (event) => received.push(event.data));
+    },
+    true,
+  );
   fireEvent.click(
     await screen.findByRole("button", { name: /localhost:5173/ }),
   );
@@ -125,7 +144,16 @@ it("opens a detected server and only trusts its own frame", async () => {
     screen.getByRole("button", { name: /Pick element|Picking/ });
   expect((pick() as HTMLButtonElement).disabled).toBe(true);
 
-  // Another origin (or the dev server itself) is not the picker.
+  const hello = { source: "shadowcode-app", type: "hello" };
+  await waitFor(() => expect(received).toEqual([hello]));
+  const picker = frame.contentWindow;
+  if (!picker) throw new Error("no preview window");
+  const sent = vi.mocked(picker.postMessage);
+  expect(sent.mock.calls).toEqual([[hello, PROXY]]);
+
+  // Neither another window at the proxy origin nor the dev server is trusted.
+  fromFrame({ type: "ready", url: `${PROXY}/`, title: "x" }, PROXY, window);
+  expect((pick() as HTMLButtonElement).disabled).toBe(true);
   fromFrame(
     { type: "ready", url: `${PROXY}/`, title: "x" },
     "http://localhost:5173",
@@ -146,6 +174,12 @@ it("opens a detected server and only trusts its own frame", async () => {
   expect(pendingAttachments.list()).toEqual([]);
   fireEvent.click(pick());
   expect(pick().getAttribute("aria-pressed")).toBe("true");
+  const startPick = { source: "shadowcode-app", type: "pick", on: true };
+  await waitFor(() => expect(received).toEqual([hello, startPick]));
+  expect(sent.mock.calls).toEqual([
+    [hello, PROXY],
+    [startPick, PROXY],
+  ]);
   fromFrame({ type: "picked", element });
   expect(pendingAttachments.list().map((i) => i.label)).toEqual([
     'button "Save"',
@@ -170,6 +204,7 @@ it("opens a detected server and only trusts its own frame", async () => {
     "element",
     "console",
   ]);
+  expect(errors).not.toHaveBeenCalled();
 });
 
 it("refuses addresses on other computers before asking the engine", async () => {

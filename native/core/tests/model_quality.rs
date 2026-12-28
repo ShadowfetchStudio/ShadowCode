@@ -372,6 +372,46 @@ async fn rate_limit_is_retried_after_the_providers_retry_after() {
 }
 
 #[tokio::test]
+async fn out_of_range_retry_after_preserves_the_provider_error_and_allows_a_follow_up() {
+    for (code, header, retries) in [
+        (429, "Retry-After", 2),
+        (503, "Retry-After-Ms", 2),
+        (429, "Retry-After-Ms", 0),
+        (400, "Retry-After", 2),
+    ] {
+        let server = raw_server(move |index, _| {
+            if index == 0 {
+                Reply::Status(code, vec![(header, "1e300")])
+            } else {
+                Reply::Json(response("Recovered.", json!([])))
+            }
+        })
+        .await;
+        let (root, engine) = setup(&server.endpoint, 16384, json!({"model_retries":retries}));
+        let job = engine
+            .start(request(root.path(), "hello", None))
+            .await
+            .unwrap();
+        let done = wait(&engine, &job.id).await;
+        assert_eq!(done.status, "failed", "{code} {header} {retries}");
+        assert!(done.summary.contains(&format!("HTTP {code}")));
+        assert!(done.summary.contains("fake failure"), "{}", done.summary);
+        assert!(events(&engine, &done, "model.retry").is_empty());
+        assert_eq!(events(&engine, &done, "agent.completed").len(), 1);
+        assert_eq!(server.requests.lock().unwrap().len(), 1);
+
+        let next = engine
+            .start(request(root.path(), "try again", Some(done.session_id)))
+            .await
+            .unwrap();
+        let recovered = wait(&engine, &next.id).await;
+        assert_eq!(recovered.status, "completed", "{}", recovered.summary);
+        assert_eq!(server.requests.lock().unwrap().len(), 2);
+        engine.shutdown().await.unwrap();
+    }
+}
+
+#[tokio::test]
 async fn a_mid_stream_drop_is_retried_and_the_partial_reply_discarded() {
     let server = raw_server(|index, _| {
         if index == 0 {

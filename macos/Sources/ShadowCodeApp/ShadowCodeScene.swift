@@ -46,7 +46,17 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                                               nextStep: error.localizedDescription)
                 return
             }
-            await model.shutdown()
+            await model.shutdown {
+                await MainActor.run {
+                    let alert = NSAlert()
+                    alert.alertStyle = .warning
+                    alert.messageText = "ShadowCode couldn’t save work in progress."
+                    alert.informativeText = "Check that the library drive is connected and has free space, then try again. If you quit now, the latest reply text may be lost."
+                    alert.addButton(withTitle: "Try Again")
+                    alert.addButton(withTitle: "Quit Without Saving").hasDestructiveAction = true
+                    return alert.runModal() == .alertFirstButtonReturn
+                }
+            }
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
@@ -73,7 +83,7 @@ public struct StartupFailure: Error, Sendable {
     let nextStep: String?
     let folder: URL
     let damagedDatabase: URL?
-    /// Copies ShadowCode made of the damaged library, newest first.
+    /// Candidates ordered by the dates in their filenames, newest first.
     let backups: [LibraryBackup]
 
     init(_ error: Error, paths: AppPaths, libraryClosed: Bool) {
@@ -86,8 +96,8 @@ public struct StartupFailure: Error, Sendable {
             reason = "ShadowCode can’t read this library."
             backups = Store.backups(of: paths.database)
             nextStep = backups.isEmpty
-                ? "ShadowCode has no copy of it. Restore the data folder from your own backup, or move the unreadable files aside to start fresh."
-                : "Restore a copy that ShadowCode made, or move the unreadable files aside to start fresh."
+                ? "ShadowCode found no copy here. Restore the data folder from your own backup, or move the unreadable files aside to start fresh."
+                : "Restore only a copy you recognize, or move the unreadable files aside to start fresh."
             damagedDatabase = paths.database
             return
         }
@@ -131,19 +141,32 @@ final class LibraryRecovery {
     /// The newest copy that hasn't turned out to be unusable.
     var backup: LibraryBackup? { result == nil ? backups.first : nil }
 
-    func restore(_ backup: LibraryBackup) {
+    private static func explanation(_ error: Error) -> String {
+        let step = (error as? ShadowError)?.nextStep
+        return error.localizedDescription + (step.map { " " + $0 } ?? "")
+    }
+
+    func restore(_ backup: LibraryBackup, using restoreCopy: (LibraryBackup, URL) throws -> URL = Store.restoreBackup) {
         guard let database, result == nil else { return }
         defer { announceResult() }
         do {
-            result = .restored(kept: try Store.restoreBackup(backup, to: database).lastPathComponent)
+            result = .restored(kept: try restoreCopy(backup, database).lastPathComponent)
             note = nil
         } catch {
-            if FileManager.default.fileExists(atPath: database.path) {
-                // Another reason, such as a library that is open, says nothing about the copy.
-                if !Store.isUsable(backup) { backups.removeAll { $0 == backup } }
-                note = "The copy from \(Self.date(backup)) couldn’t be restored. The library was not changed. \(error.localizedDescription)"
+            if case ShadowError.incompleteRepair = error {
+                result = .failed(Self.explanation(error))
+            } else if FileManager.default.fileExists(atPath: database.path) {
+                // Only a rejection before repair began can establish that the library is unchanged.
+                let status: String
+                if case ShadowError.rejectedBackup = error {
+                    backups.removeAll { $0 == backup }
+                    status = "The library was not changed. "
+                } else {
+                    status = ""
+                }
+                note = "The file \(backup.url.lastPathComponent) couldn’t be restored. \(status)\(Self.explanation(error))"
             } else {
-                result = .failed("Couldn’t restore the copy. \(error.localizedDescription)")
+                result = .failed("Couldn’t restore the copy. \(Self.explanation(error))")
             }
         }
     }
@@ -154,7 +177,7 @@ final class LibraryRecovery {
         do {
             result = .movedAside(try Store.quarantineDatabase(at: database).lastPathComponent)
         } catch {
-            result = .failed("Couldn’t move the database. \(error.localizedDescription)")
+            result = .failed("Couldn’t move the database. \(Self.explanation(error))")
         }
     }
 
@@ -168,6 +191,11 @@ final class LibraryRecovery {
     }
 
     static func date(_ backup: LibraryBackup) -> String { backup.madeAt.formatted(date: .abbreviated, time: .shortened) }
+
+    static func source(_ backup: LibraryBackup) -> String {
+        let marker = backup.hasBackupMarker ? "Backup marker present." : "No backup marker detected."
+        return marker + " Origin unverified. The date comes from the filename. ShadowCode checks the file’s format when you restore it."
+    }
 }
 
 @MainActor

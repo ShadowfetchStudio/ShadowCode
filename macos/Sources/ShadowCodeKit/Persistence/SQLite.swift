@@ -75,6 +75,9 @@ public struct SQLRow: Sendable {
 /// A thin, synchronous SQLite connection. Not thread-safe by design: exactly one actor
 /// (`Store`) owns it, which serializes every statement and transaction.
 final class SQLiteConnection {
+    // The last writer can outlive its coordinator if acquiring the read-only
+    // replacement fails. Keep the lock until sqlite3_close_v2 has run.
+    var libraryLock: LibraryLock?
     private var handle: OpaquePointer?
     private var cache: [String: OpaquePointer] = [:]
     private struct Columns {
@@ -106,10 +109,25 @@ final class SQLiteConnection {
     /// Called once each time the log passes `walSoftLimit` after a checkpoint.
     var onWalGrowth: (() -> Void)?
 
-    init(path: String, readOnly: Bool = false) throws {
-        let access = readOnly ? SQLITE_OPEN_READONLY : SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE
-        let flags = access | SQLITE_OPEN_NOMUTEX
-        let opened = sqlite3_open_v2(path, &handle, flags, nil)
+    convenience init(path: String, readOnly: Bool = false, standalone: Bool = false) throws {
+        try self.init(path: path, readOnly: readOnly, standalone: standalone, retired: false)
+    }
+
+    // On macOS an O_RDONLY descriptor held across the next writer’s WAL
+    // transition can produce SQLITE_IOERR_LOCK (EBADF). Allow compatible
+    // file locking without granting any SQL write or file creation authority.
+    static func retiredReader(path: String) throws -> SQLiteConnection {
+        try SQLiteConnection(path: path, readOnly: false, standalone: false, retired: true)
+    }
+
+    private init(path: String, readOnly: Bool, standalone: Bool, retired: Bool) throws {
+        let access = readOnly ? SQLITE_OPEN_READONLY : SQLITE_OPEN_READWRITE | (retired ? 0 : SQLITE_OPEN_CREATE)
+        // Only a closed, private, verified-standalone copy can ignore WAL
+        // discovery. A read-only WAL-header open otherwise needs side files.
+        let immutable = readOnly && standalone
+        let name = immutable ? URL(fileURLWithPath: path).absoluteString + "?immutable=1" : path
+        let flags = access | SQLITE_OPEN_NOMUTEX | (immutable ? SQLITE_OPEN_URI : 0)
+        let opened = sqlite3_open_v2(name, &handle, flags, nil)
         guard opened == SQLITE_OK else {
             let message = handle.map { String(cString: sqlite3_errmsg($0)) } ?? "unknown error"
             sqlite3_close(handle)
@@ -148,12 +166,40 @@ final class SQLiteConnection {
         // The writer has already configured and checked the database. A display
         // reader never migrates, creates or takes ownership of WAL maintenance.
         if readOnly { return }
+        if retired {
+            try execute("PRAGMA query_only = ON")
+            // Do not allow callers to switch query_only off, attach databases
+            // or request journal maintenance through this handle.
+            guard sqlite3_set_authorizer(handle, { _, action, name, argument, _, _ in
+                switch action {
+                case SQLITE_PRAGMA:
+                    guard argument == nil, let name else { return SQLITE_DENY }
+                    switch String(cString: name) {
+                    case "data_version", "user_version", "page_count", "page_size": return SQLITE_OK
+                    default: return SQLITE_DENY
+                    }
+                case SQLITE_SELECT, SQLITE_READ, SQLITE_FUNCTION, SQLITE_TRANSACTION, SQLITE_RECURSIVE:
+                    return SQLITE_OK
+                default:
+                    return SQLITE_DENY
+                }
+            }, nil) == SQLITE_OK else { throw ShadowError.storage("Cannot retire the library safely.") }
+            return
+        }
         try execute("PRAGMA journal_mode = WAL")
         try execute("PRAGMA synchronous = NORMAL")
         try execute("PRAGMA foreign_keys = ON")
         try execute("PRAGMA secure_delete = ON")
         // After a checkpoint, the next writer truncates a log grown by a burst back to 4 MiB.
         try execute("PRAGMA journal_size_limit = 4194304")
+        // Only mutations of task rows invalidate the paused queue. In
+        // particular an autosave of the composer's draft is independent.
+        // SQLite also calls this for triggers and before rollback. A later
+        // rollback only discards the optimization. Never query in the hook.
+        sqlite3_update_hook(handle, { context, _, _, table, _ in
+            guard let context, let table, strcmp(table, "tasks") == 0 else { return }
+            Unmanaged<SQLiteConnection>.fromOpaque(context).takeUnretainedValue().taskChanges &+= 1
+        }, Unmanaged.passUnretained(self).toOpaque())
         // Replaces the automatic checkpoint (sqlite3_wal_autocheckpoint uses the same hook).
         sqlite3_wal_hook(handle, { context, _, _, pages in
             guard let context else { return SQLITE_OK }
@@ -163,6 +209,20 @@ final class SQLiteConnection {
         let check = try query("PRAGMA quick_check(1)").first?.string("quick_check") ?? "unknown"
         guard check == "ok" else {
             throw ShadowError.databaseDamaged("The ShadowCode database is damaged (\(check)).")
+        }
+    }
+
+    /// macOS can retain a shared-memory index and an empty WAL even on
+    /// a clean close. A WAL-format main file alone cannot be opened by a
+    /// read-only client. Let SQLite make it standalone before relinquishing
+    /// the lock. A pinned reader must keep its snapshot and the entire WAL.
+    func finishLogOnClose() {
+        var persist: Int32 = 0
+        guard sqlite3_file_control(handle, "main", SQLITE_FCNTL_PERSIST_WAL, &persist) == SQLITE_OK else { return }
+        sqlite3_busy_timeout(handle, 0)
+        if sqlite3_exec(handle, "PRAGMA journal_mode = DELETE", nil, nil, nil) != SQLITE_OK {
+            persist = 1
+            sqlite3_file_control(handle, "main", SQLITE_FCNTL_PERSIST_WAL, &persist)
         }
     }
 
@@ -186,12 +246,18 @@ final class SQLiteConnection {
         }
     }
 
-    func execute(_ sql: String) throws {
+    func execute(_ sql: String, validatingCopy: Bool = false) throws {
         var error: UnsafeMutablePointer<CChar>?
         let result = sqlite3_exec(handle, sql, nil, nil, &error)
         guard result == SQLITE_OK else {
             let message = error.map { String(cString: $0) } ?? lastError
             sqlite3_free(error)
+            // Only classify deterministic schema failures from the migration
+            // statements on the disposable copy. Space, access and lock errors
+            // still allow the same selection to be retried.
+            if validatingCopy, [SQLITE_ERROR, SQLITE_CONSTRAINT, SQLITE_MISMATCH].contains(result & 0xff) {
+                throw ShadowError.rejectedBackup("The copy could not be upgraded. Choose another copy.")
+            }
             throw Self.failure(result, "Database error: \(message)")
         }
     }
@@ -243,20 +309,24 @@ final class SQLiteConnection {
         let statement = try statement(sql)
         defer { finish(statement) }
         try bind(statement, values)
+        #if SHADOWCODE_ROOM_PROBE
+        RoomTrace.mark("bindings.ready")
+        #endif
         let result = sqlite3_step(statement)
         guard result == SQLITE_DONE || result == SQLITE_ROW else { throw Self.failure(result, "Database error: \(lastError)") }
         return Int(sqlite3_changes(handle))
     }
 
-    func query(_ sql: String, _ values: [SQLBindable] = []) throws -> [SQLRow] {
+    func query(_ sql: String, _ values: [SQLBindable] = [], strictText: Bool = false) throws -> [SQLRow] {
         var rows: [SQLRow] = []
-        try forEachRow(sql, values) { rows.append($0) }
+        try forEachRow(sql, values, strictText: strictText) { rows.append($0) }
         return rows
     }
 
     /// Project one row at a time without retaining an entire second result set.
     /// The cursor belongs to this call and is reset even if the consumer throws.
-    func forEachRow(_ sql: String, _ values: [SQLBindable] = [], _ consume: (SQLRow) throws -> Void) throws {
+    func forEachRow(_ sql: String, _ values: [SQLBindable] = [], strictText: Bool = false,
+                    _ consume: (SQLRow) throws -> Void) throws {
         let statement = try statement(sql)
         defer { finish(statement) }
         try bind(statement, values)
@@ -292,7 +362,15 @@ final class SQLiteConnection {
                         throw ShadowError.storage("Could not read text from the database.")
                     }
                     let count = Int(sqlite3_column_bytes(statement, column))
-                    fields.append(.text(String(decoding: UnsafeBufferPointer(start: bytes, count: count), as: UTF8.self)))
+                    let buffer = UnsafeBufferPointer(start: bytes, count: count)
+                    if strictText {
+                        guard let value = String(validating: buffer, as: UTF8.self) else {
+                            throw ShadowError.databaseDamaged("The saved text contains invalid characters.")
+                        }
+                        fields.append(.text(value))
+                    } else {
+                        fields.append(.text(String(decoding: buffer, as: UTF8.self)))
+                    }
                 case SQLITE_BLOB:
                     let count = Int(sqlite3_column_bytes(statement, column))
                     fields.append(.blob(count > 0 ? Data(bytes: sqlite3_column_blob(statement, column), count: count) : Data()))
@@ -311,15 +389,28 @@ final class SQLiteConnection {
     }
 
     var hasOpenTransaction: Bool { sqlite3_get_autocommit(handle) == 0 }
+    private(set) var taskChanges: Int64 = 0
     var lastInsertRowID: Int64 { sqlite3_last_insert_rowid(handle) }
 
     /// Writers reserve the write lock up front. A read snapshot must not
     /// reserve it, even if the view needs several queries for one refresh.
     func transaction<T>(readOnly: Bool = false, _ body: () throws -> T) throws -> T {
+        #if SHADOWCODE_ROOM_PROBE
+        RoomTrace.mark("transaction.begin")
+        #endif
         try execute(readOnly ? "BEGIN" : "BEGIN IMMEDIATE")
+        #if SHADOWCODE_ROOM_PROBE
+        RoomTrace.mark("transaction.locked")
+        #endif
         do {
             let value = try body()
+            #if SHADOWCODE_ROOM_PROBE
+            RoomTrace.mark("commit.begin")
+            #endif
             try execute("COMMIT")
+            #if SHADOWCODE_ROOM_PROBE
+            RoomTrace.mark("commit.end")
+            #endif
             return value
         } catch {
             try? execute("ROLLBACK")
@@ -330,11 +421,18 @@ final class SQLiteConnection {
     private func committed(walPages pages: Int32) {
         idleCheckpoint?.cancel()
         walPages = pages
+        #if SHADOWCODE_ROOM_PROBE
+        RoomTrace.mark("wal.pages", count: Int(pages))
+        #endif
         lastCommit = .now
         if let blockedAt, pages < blockedAt { self.blockedAt = nil }  // Log restarted.
         if pages >= Self.walHardLimit {
             if let blockedAt, pages - blockedAt < Self.blockedRetryPages { return }
             blockedAt = pages
+            #if SHADOWCODE_ROOM_PROBE
+            RoomTrace.mark("checkpoint.begin", count: Int(pages))
+            defer { RoomTrace.mark("checkpoint.end") }
+            #endif
             if !checkpoint() && !growthReported {
                 growthReported = true
                 onWalGrowth?()
@@ -392,7 +490,13 @@ final class SQLiteConnection {
     static func checkpointIdleLog(path: String, gate: NSLock, request: IdleCheckpoint) async -> Checkpoint? {
         await withCheckedContinuation { finished in
             DispatchQueue.global(qos: .utility).async {
+                #if SHADOWCODE_ROOM_PROBE
+                RoomTrace.idleCheckpoint(began: true)
+                #endif
                 let result = gate.withLock { copyExistingLog(path: path, request: request) }
+                #if SHADOWCODE_ROOM_PROBE
+                RoomTrace.idleCheckpoint(began: false, copied: Int(result?.copied ?? -1))
+                #endif
                 finished.resume(returning: result)
             }
         }
@@ -422,16 +526,19 @@ final class SQLiteConnection {
     }
 
     /// Copies the whole library, including changes still in the write-ahead log, to a new private file.
-    func copy(to path: String) throws {
-        let file = open(path, O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0o600)
+    func copy(to path: String, onCreate: (Int32) -> Void = { _ in }) throws {
+        let file = open(path, O_CREAT | O_EXCL | O_RDWR | O_CLOEXEC, 0o600)
         guard file >= 0 else { throw ShadowError.storage("Could not create a copy of the library.") }
-        close(file)
-        var target: OpaquePointer?
+        defer { close(file) }
+        var completed = false
         defer {
-            sqlite3_close(target)
-            // Apple's SQLite leaves the shared-memory file behind after the change below.
-            for suffix in ["-wal", "-shm"] { unlink(path + suffix) }
+            if !completed, let owned = try? LibraryFile.opened(file),
+               (try? LibraryFile.at(URL(fileURLWithPath: path))) == owned { unlink(path) }
         }
+        let url = URL(fileURLWithPath: path)
+        guard try LibraryRepair.files(url) == ["": LibraryFile.opened(file)] else { throw LibraryRepair.changed }
+        var target: OpaquePointer?
+        defer { sqlite3_close(target) }
         var result = sqlite3_open_v2(path, &target, SQLITE_OPEN_READWRITE | SQLITE_OPEN_NOMUTEX, nil)
         if result == SQLITE_OK {
             guard let backup = sqlite3_backup_init(target, "main", handle, "main") else {
@@ -446,8 +553,18 @@ final class SQLiteConnection {
         sqlite3_close(target)
         target = nil
         if result == SQLITE_OK { result = sqlite3_open_v2(path, &target, SQLITE_OPEN_READWRITE | SQLITE_OPEN_NOMUTEX, nil) }
-        if result == SQLITE_OK { result = sqlite3_exec(target, "PRAGMA journal_mode = DELETE", nil, nil, nil) }
+        // Enter exclusive mode before opening the WAL. This private copy needs
+        // no shared-memory file. Never unlink a side file by name after closing.
+        if result == SQLITE_OK {
+            result = sqlite3_exec(target, "PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = DELETE", nil, nil, nil)
+        }
         guard result == SQLITE_OK else { throw Self.failure(result, "Could not copy the library.") }
+        sqlite3_close(target)
+        target = nil
+        // An interrupted, still-changing file must never receive a seal.
+        guard try LibraryRepair.files(url) == ["": LibraryFile.opened(file)] else { throw LibraryRepair.changed }
+        onCreate(file)
+        completed = true
     }
 
     func userVersion() throws -> Int { try query("PRAGMA user_version").first?.int("user_version") ?? 0 }

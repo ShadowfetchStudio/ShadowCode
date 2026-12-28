@@ -42,6 +42,7 @@ public final class OnboardingModel {
         case notInstalled([String])
         case needsModel
         case needsSignIn(String)
+        case needsConfirmation
         /// Grok Bot: its routine has to be set up in Grok Bot first.
         case needsSetup
         case failed(String)
@@ -59,7 +60,12 @@ public final class OnboardingModel {
     public var step: Step = .welcome
     /// Where each entry was found on this Mac (no program is run to find it).
     public private(set) var installed: [String: URL] = [:]
-    public var selection: Set<String> = []
+    public var selection: Set<String> = [] {
+        didSet {
+            if selection != oldValue { routeIncludesModel = nil }
+            for id in oldValue.subtracting(selection) { invalidateCheck(id) }
+        }
+    }
     /// The Grok Bot setup sheet, while it is open.
     public var grokBotSetup: GrokBotSetupModel?
     public private(set) var states: [String: SetupState] = [:]
@@ -131,6 +137,10 @@ public final class OnboardingModel {
 
     public var modelStepNeeded: Bool { chosen.contains(where: needsLocalModel) && app.installedModels.isEmpty }
 
+    // Keep the route the person chose, even if installation finishes on a later step.
+    private var routeIncludesModel: Bool?
+    var showsModelStep: Bool { step == .model || (routeIncludesModel ?? modelStepNeeded) }
+
     public var recommendedModel: CatalogModel? { app.modelLimits.recommendedModel }
 
     // MARK: Navigation
@@ -140,12 +150,16 @@ public final class OnboardingModel {
         case .welcome: step = .choose
         case .choose:
             madeChoice = true
-            step = modelStepNeeded ? .model : .connect
+            routeIncludesModel = showsModelStep
+            step = showsModelStep ? .model : .connect
             if step == .connect { connectAll() }
         case .model:
             step = .connect
             connectAll()
-        case .connect: step = .room
+        case .connect:
+            guard canContinue else { return }
+            step = .room
+            modelsChanged()
         case .room: break
         }
     }
@@ -155,16 +169,20 @@ public final class OnboardingModel {
         case .welcome: break
         case .choose: step = .welcome
         case .model: step = .choose
-        case .connect: step = modelStepNeeded ? .model : .choose
-        case .room: step = .connect
+        case .connect:
+            cancelChecks()
+            step = showsModelStep ? .model : .choose
+        case .room:
+            step = .connect
+            modelsChanged()
         }
     }
 
     public var canContinue: Bool {
         switch step {
         case .welcome, .choose, .model: true
-        case .connect: chosen.allSatisfy { (states[$0.id] ?? .waiting).isFinished }
-        case .room: true
+        case .connect, .room:
+            (connectingRun == nil || chosen.isEmpty) && chosen.allSatisfy { (states[$0.id] ?? .waiting).isFinished }
         }
     }
 
@@ -178,6 +196,27 @@ public final class OnboardingModel {
     // MARK: Step 4: connect (a real reply for every agent)
 
     private var connecting: Task<Void, Never>?
+    private var retired = false
+    private var checks: [String: UUID] = [:]
+
+    private var retries: [String: Task<Void, Never>] = [:]
+
+    private func cancelChecks() {
+        connecting?.cancel()
+        connectingRun = nil
+        for id in Set(checks.keys).union(retries.keys) { invalidateCheck(id) }
+    }
+
+    private func invalidateCheck(_ id: String) {
+        retries.removeValue(forKey: id)?.cancel()
+        checks[id] = nil
+        if case .checking = states[id] { states[id] = nil }
+    }
+
+    func retire() {
+        retired = true
+        cancelChecks()
+    }
     /// Which `connecting` task is still working through its agents; nil when none is.
     private var connectingRun: Int?
     private var runs = 0
@@ -187,7 +226,8 @@ public final class OnboardingModel {
         startConnecting { setup in
             for entry in setup.chosen {
                 if Task.isCancelled { return }
-                if setup.states[entry.id]?.isConnected == true { continue }
+                guard setup.selection.contains(entry.id), setup.retries[entry.id] == nil,
+                      setup.states[entry.id]?.isConnected != true else { continue }
                 await setup.connect(entry)
             }
         }
@@ -207,8 +247,12 @@ public final class OnboardingModel {
         }
     }
 
+    private func readyForModelCheck(_ entry: DirectoryEntry) -> Bool {
+        selection.contains(entry.id) && states[entry.id] == .needsModel && needsLocalModel(entry) && !app.installedModels.isEmpty
+    }
+
     private func connectWaitingForModel() async {
-        for entry in chosen where !app.installedModels.isEmpty && states[entry.id] == .needsModel {
+        for entry in chosen where readyForModelCheck(entry) {
             if Task.isCancelled { return }
             await connect(entry)
         }
@@ -217,12 +261,27 @@ public final class OnboardingModel {
     /// A model was installed or removed. Agents waiting for one connect now: after the checks
     /// in progress if there are any, and without touching those or a failed one.
     func modelsChanged() {
-        guard connectingRun == nil, !app.installedModels.isEmpty, chosen.contains(where: { states[$0.id] == .needsModel }) else { return }
+        guard !retired, !working, step == .connect || step == .room, connectingRun == nil,
+              chosen.contains(where: readyForModelCheck) else { return }
         startConnecting { _ in }
     }
 
     public func retry(_ entry: DirectoryEntry) {
-        Task { await connect(entry) }
+        startRetry(entry, confirmed: false)
+    }
+
+    /// Only the Send Test Message action can authorize a single account prompt.
+    func confirmAccountTest(_ entry: DirectoryEntry) {
+        guard entry.support.kind == .grok, states[entry.id] == .needsConfirmation else { return }
+        startRetry(entry, confirmed: true)
+    }
+
+    private func startRetry(_ entry: DirectoryEntry, confirmed: Bool) {
+        guard !retired, step == .connect, selection.contains(entry.id),
+              let state = states[entry.id], state.isFinished, !state.isConnected else { return }
+        // Reserve the row synchronously, before a second click or Return can advance setup.
+        states[entry.id] = .checking("Looking for \(entry.name)…")
+        retries[entry.id] = Task { await connect(entry, confirmed: confirmed) }
     }
 
     /// What a row says about its agent.
@@ -234,12 +293,14 @@ public final class OnboardingModel {
         case .notInstalled: "Not installed on this Mac."
         case .needsModel: modelNote
         case .needsSignIn(let text): "Sign in to Grok to continue. \(text)"
+        case .needsConfirmation: "A test message goes to xAI’s cloud using your Grok account. It may count toward your plan or be billed. You can continue without Grok."
         case .needsSetup: "Set up a routine in Grok Bot: three short steps, then a test."
         }
     }
 
     /// Why an agent waits for a model, matching what the step can offer.
     private var modelNote: String {
+        if !app.installedModels.isEmpty { return "A model is installed. Waiting to connect." }
         if app.downloads.values.contains(where: \.isUnderWay) { return "Connects when the model is ready. Keep setup open until then, or add it later in Agents." }
         return switch app.modelLimits.shortage {
         case .mac: "Needs more memory than this Mac has. Go back to choose another agent, or continue without it."
@@ -251,18 +312,33 @@ public final class OnboardingModel {
     /// How a check ended: shown in the agent's row and spoken once. A check that ended because
     /// setup closed is not news.
     private func finish(_ entry: DirectoryEntry, _ state: SetupState) {
+        guard !retired else { return }
         states[entry.id] = state
         if !Task.isCancelled { app.announcer.announceResult("\(entry.name): \(note(for: state))") }
     }
 
     public func connect(_ entry: DirectoryEntry) async {
-        guard let kind = entry.support.kind else { return }
+        await connect(entry, confirmed: false)
+    }
+
+    private func connect(_ entry: DirectoryEntry, confirmed: Bool) async {
+        guard !retired, !Task.isCancelled, let kind = entry.support.kind else { return }
+        let attempt = UUID()
+        checks[entry.id] = attempt
+        var isCurrent: Bool { !retired && !Task.isCancelled && checks[entry.id] == attempt }
+        defer {
+            if checks[entry.id] == attempt {
+                retries[entry.id] = nil
+                invalidateCheck(entry.id)
+            }
+        }
         if let existing = connectedAgent(entry) {
             finish(entry, .connected(agentID: existing.id, detail: "Already connected as \(existing.name)."))
             return
         }
         states[entry.id] = .checking("Looking for \(entry.name)…")
         let detection = await app.coordinator.detect(kind)
+        guard isCurrent else { return }
         // Grok Bot connects through a routine the person creates in Grok Bot (its own sheet).
         if kind == .grokBot, detection.state == .ready {
             finish(entry, .needsSetup)
@@ -277,30 +353,56 @@ public final class OnboardingModel {
         }
         var modelID: String?
         if needsLocalModel(entry) {
-            guard let model = app.selectedModelID ?? app.installedModels.first?.id else {
+            let selected = app.installedModels.first { $0.id == app.selectedModelID }
+            guard let model = selected?.id ?? app.installedModels.first?.id else {
                 finish(entry, .needsModel)
                 return
             }
             modelID = model
         }
+        func failed(_ summary: String) {
+            if kind == .grok, Self.looksSignedOut(summary) {
+                finish(entry, .needsSignIn(summary))
+            } else {
+                finish(entry, .failed(summary))
+            }
+        }
+        if kind == .grok && !confirmed {
+            // The handshake can report a missing sign-in without sending a prompt.
+            states[entry.id] = .checking("Checking Grok sign-in without sending a message…")
+            let check = await app.coordinator.probeGrokSignIn(executable: executable, attempt: attempt)
+            guard isCurrent else { return }
+            if check.outcome == .passed { finish(entry, .needsConfirmation) }
+            else { failed(check.summary) }
+            return
+        }
         states[entry.id] = .checking("Asking \(entry.name) for a reply…")
         let agentID = newID()
         let check = await app.coordinator.checkConnection(kind: kind, executable: executable, modelID: modelID, agentID: agentID)
+        guard isCurrent else { return }
         guard check.outcome == .passed else {
-            if kind == .grok, Self.looksSignedOut(check.summary) {
-                finish(entry, .needsSignIn(check.summary))
-            } else {
-                finish(entry, .failed(check.summary))
-            }
+            failed(check.summary)
             return
         }
         do {
+            if let modelID {
+                // A reply can arrive after a removal. Recheck the store before
+                // registering a connection to a model that may no longer exist.
+                let models = try await app.coordinator.installedModels()
+                guard isCurrent else { return }
+                guard models.contains(where: { $0.id == modelID }) else {
+                    finish(entry, .needsModel)
+                    return
+                }
+            }
             let record = try await app.coordinator.connect(kind: kind, name: entry.name, executable: executable, modelID: modelID,
                                                            agentID: agentID, check: check)
             try await app.reloadAgents()
+            guard isCurrent else { return }
             let seconds = Double(check.duration.components.seconds) + Double(check.duration.components.attoseconds) / 1e18
             finish(entry, .connected(agentID: record.id, detail: "It replied in \(seconds.formatted(.number.precision(.fractionLength(1)))) s."))
         } catch {
+            guard isCurrent else { return }
             finish(entry, .failed(error.localizedDescription))
         }
     }
@@ -308,7 +410,8 @@ public final class OnboardingModel {
     /// Opens the Grok Bot setup; a successful round trip marks it connected here.
     public func setUpGrokBot(_ entry: DirectoryEntry) {
         grokBotSetup = GrokBotSetupModel(app: app) { [weak self] agentID in
-            self?.states[entry.id] = .connected(agentID: agentID, detail: "Its routine's result came back to this Mac.")
+            guard let self, !retired else { return }
+            states[entry.id] = .connected(agentID: agentID, detail: "Its routine's result came back to this Mac.")
         }
     }
 
@@ -318,7 +421,7 @@ public final class OnboardingModel {
     }
 
     /// Grok: starts Grok Build's own sign-in (`grok login`, which opens the browser). The person
-    /// signs in there; ShadowCode never sees the credentials. Check Again re-runs the reply check.
+    /// signs in there; Check Again checks the sign-in without sending a prompt.
     public func signIn(_ entry: DirectoryEntry) {
         guard let executable = installed[entry.id] else { return }
         do {
@@ -333,9 +436,23 @@ public final class OnboardingModel {
 
     /// Creates the room with every connected agent, leaves the starter prompt in its composer
     /// (not sent: the person sends it), and closes onboarding.
-    public func createRoom(folder: URL? = nil) async {
+    public func createRoom(folder: URL? = nil, confirmedAgentIDs: [String]? = nil) async {
+        guard !retired, !working, confirmedAgentIDs == nil || step == .room else { return }
+        modelsChanged()
+        let agentIDs = connectedAgentIDs
+        // The folder panel runs a nested event loop. A check may have started or
+        // changed the displayed roster since the person chose to open the room.
+        let reviewed = confirmedAgentIDs.map { $0 == agentIDs } ?? (agentIDs.count == chosen.count)
+        guard canContinue, reviewed else {
+            failure = "Review the connections before opening your room."
+            return
+        }
         working = true
-        defer { working = false }
+        failure = nil
+        defer {
+            working = false
+            modelsChanged()
+        }
         do {
             var workspaceID = roomWorkspaceID ?? app.workspaces.first?.id
             if let folder {
@@ -347,11 +464,10 @@ public final class OnboardingModel {
                 return
             }
             app.workspaces = try await app.coordinator.workspaces()
-            let room = try await app.coordinator.createRoom(workspaceID: workspaceID, title: "First Room", agentIDs: connectedAgentIDs)
-            if !starterPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                try await app.coordinator.saveDraft(Draft(roomID: room.id, body: starterPrompt))
-            }
-            app.rooms = try await app.coordinator.rooms()
+            let room = try await app.coordinator.createRoom(workspaceID: workspaceID, title: "First Room", agentIDs: agentIDs,
+                                                            starterPrompt: starterPrompt)
+            // The room and draft are committed. The roomsChanged event refreshes the full list.
+            if !app.rooms.contains(where: { $0.id == room.id }) { app.rooms.append(room) }
             app.selection = .room(room.id)
             await finish()
         } catch {
@@ -363,8 +479,8 @@ public final class OnboardingModel {
 
     /// Marks onboarding done (also on Skip). Settings › Agents reopens it.
     public func finish() async {
-        connecting?.cancel()
+        retire()
         try? await app.coordinator.setSetting(Self.completedKey, "1")
-        app.showOnboarding = false
+        if app.onboarding === self { app.showOnboarding = false }
     }
 }

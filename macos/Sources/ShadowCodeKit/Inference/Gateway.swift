@@ -101,7 +101,9 @@ public actor InferenceGateway {
     private let modelsDirectory: URL
     private let configuration: Configuration
     private var listener: NWListener?
+    private var pendingPort: AsyncThrowingStream<UInt16, Error>.Continuation?
     private var tokens: [String: String] = [:]
+    private var checkTokens: [String: (token: String, users: Int)] = [:]
     private var running: [UUID: Task<Void, Never>] = [:]
     private var activeConnections: [UUID: HTTPConnection] = [:]
     private var draining: [UUID: Task<Void, Never>] = [:]
@@ -161,7 +163,13 @@ public actor InferenceGateway {
     /// Starts listening and returns the base URL agents use (`http://127.0.0.1:<port>/v1`).
     @discardableResult
     public func start() async throws -> URL {
+        try await start(timeout: .seconds(10)) { $0.start(queue: $1) }
+    }
+
+    func start(timeout: Duration, bind: @Sendable (NWListener, DispatchQueue) -> Void) async throws -> URL {
+        guard !Task.isCancelled else { throw ShadowError.cancelled }
         if let baseURL { return baseURL }
+        guard listener == nil else { throw ShadowError.cancelled }
         let parameters = NWParameters.tcp
         parameters.allowLocalEndpointReuse = true
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: configuration.port) ?? .any)
@@ -170,36 +178,69 @@ public actor InferenceGateway {
         do { listener = try NWListener(using: parameters) } catch {
             throw Self.portUnavailable(error)
         }
-        let port: UInt16 = try await withCheckedThrowingContinuation { continuation in
-            let once = OnceFlag()
-            listener.stateUpdateHandler = { state in
-                switch state {
-                case .ready:
-                    if once.take() { continuation.resume(returning: listener.port?.rawValue ?? 0) }
-                case .failed(let error):
-                    if once.take() { continuation.resume(throwing: Self.portUnavailable(error)) }
-                case .cancelled:
-                    if once.take() { continuation.resume(throwing: ShadowError.cancelled) }
-                default: break
+        // A listener can remain in .waiting without a terminal callback.
+        // Let quit finish the same wait and never publish a retired listener.
+        let (ports, ready) = AsyncThrowingStream<UInt16, Error>.makeStream(bufferingPolicy: .bufferingOldest(1))
+        listener.stateUpdateHandler = { [weak listener] state in
+            switch state {
+            case .ready:
+                guard let port = listener?.port?.rawValue, port != 0 else {
+                    ready.finish(throwing: Self.portUnavailable(NWError.posix(.EADDRNOTAVAIL)))
+                    return
                 }
+                ready.yield(port)
+                ready.finish()
+            case .failed(let error): ready.finish(throwing: Self.portUnavailable(error))
+            case .cancelled: ready.finish(throwing: ShadowError.cancelled)
+            default: break
             }
-            listener.newConnectionHandler = { [weak self] connection in
-                guard let self else { connection.cancel(); return }
-                Task { await self.accept(connection) }
-            }
-            listener.start(queue: dispatchQueue)
+        }
+        listener.newConnectionHandler = { [weak self, weak listener] connection in
+            guard let self, let listener else { connection.cancel(); return }
+            Task { await self.accept(connection, from: listener) }
         }
         self.listener = listener
+        pendingPort = ready
+        let expiry = Task {
+            try await Task.sleep(for: timeout)
+            ready.finish(throwing: Self.portUnavailable(NWError.posix(.ETIMEDOUT)))
+        }
+        defer {
+            expiry.cancel()
+            ready.finish()
+            if self.listener === listener {
+                pendingPort = nil
+                if baseURL == nil {
+                    listener.cancel()
+                    self.listener = nil
+                }
+            }
+        }
+        bind(listener, dispatchQueue)
+        var replies = ports.makeAsyncIterator()
+        guard let port = try await replies.next(), !Task.isCancelled, self.listener === listener else {
+            throw ShadowError.cancelled
+        }
         let url = URL(string: "http://127.0.0.1:\(port)/v1")!
         baseURL = url
         log.metric("gateway_listening_port", String(port))
         return url
     }
 
+    func cancelPendingStart() {
+        guard let pendingPort else { return }
+        self.pendingPort = nil
+        listener?.cancel()
+        listener = nil
+        pendingPort.finish(throwing: ShadowError.cancelled)
+    }
+
     public func stop() async {
+        cancelPendingStart()
         listener?.cancel()
         listener = nil
         baseURL = nil
+        checkTokens.removeAll()
         cancelAll()
         for task in running.values { task.cancel() }
         for task in draining.values { task.cancel() }
@@ -312,15 +353,49 @@ public actor InferenceGateway {
     /// The agent's token, created on first use and stored only in the Keychain.
     public func token(for agentID: String) throws -> String {
         if let token = tokens[agentID] { return token }
-        if let saved = try secrets.read(Self.account(agentID)) { tokens[agentID] = saved; return saved }
-        let token = "sc-local-" + Tokens.random()
-        try secrets.write(token, for: Self.account(agentID))
+        let token = try storedToken(for: agentID).token
         tokens[agentID] = token
         return token
     }
 
+    /// Prepare a durable credential without authorizing an unsaved agent in memory.
+    func storedToken(for agentID: String) throws -> (token: String, created: Bool) {
+        let account = Self.account(agentID)
+        if let saved = try secrets.read(account) { return (saved, false) }
+        let token = "sc-local-" + Tokens.random()
+        try secrets.write(token, for: account)
+        return (token, true)
+    }
+
+    /// Roll back only the credential created for a failed save, never a replacement.
+    func discardNewToken(_ token: String, for agentID: String) throws {
+        if tokens[agentID] == token { tokens[agentID] = nil }
+        let account = Self.account(agentID)
+        do {
+            if try secrets.read(account) == token { try secrets.delete(account) }
+        } catch {
+            throw ShadowError.storage("The agent wasn't saved. Couldn't verify removal of its new gateway key. Check Keychain access and retry setup.")
+        }
+    }
+
+    /// Overlapping checks of one profile can share a helper process (OpenClaw).
+    /// Keep its key valid until the last check returns, including cancellation.
+    func withCheckToken<T: Sendable>(for agentID: String, _ use: @Sendable (String) async -> T) async throws -> T {
+        try Keychain.validate(Self.account(agentID))
+        let token = checkTokens[agentID]?.token ?? "sc-local-" + Tokens.random()
+        checkTokens[agentID, default: (token, 0)].users += 1
+        defer {
+            // A stop or revocation may already have invalidated this group of checks.
+            if let active = checkTokens[agentID], active.token == token {
+                checkTokens[agentID] = active.users == 1 ? nil : (token, active.users - 1)
+            }
+        }
+        return await use(token)
+    }
+
     public func revoke(agentID: String) throws {
         tokens[agentID] = nil
+        checkTokens[agentID] = nil
         try secrets.delete(Self.account(agentID))
     }
 
@@ -331,11 +406,12 @@ public actor InferenceGateway {
         }
     }
 
-    private func agent(forAuthorization header: String?) -> String? {
+    func agent(forAuthorization header: String?) -> String? {
         guard let header, header.lowercased().hasPrefix("bearer ") else { return nil }
         let presented = String(header.dropFirst(7)).trimmingCharacters(in: .whitespaces)
         var match: String?
         for (agent, token) in tokens where Tokens.constantTimeEqual(token, presented) { match = agent }
+        for (agent, check) in checkTokens where Tokens.constantTimeEqual(check.token, presented) { match = agent }
         return match
     }
 
@@ -429,7 +505,8 @@ public actor InferenceGateway {
 
     // MARK: Connections
 
-    private func accept(_ connection: NWConnection) {
+    private func accept(_ connection: NWConnection, from source: NWListener) {
+        guard listener === source else { connection.cancel(); return }
         guard activeConnections.count < configuration.maxConnections else {
             connection.cancel()
             stats.refusedConnections += 1

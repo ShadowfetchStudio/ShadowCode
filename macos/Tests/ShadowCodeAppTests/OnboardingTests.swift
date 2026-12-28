@@ -264,6 +264,8 @@ import ShadowCodeKit
         #expect(await model.coordinator.hasKey(GrokBotAdapter.keyAccount(setup.agentID)))
         #expect(try await model.coordinator.setting(GrokBotAdapter.webhookSetting(setup.agentID)) == "https://example.invalid/routines/trigger")
         await model.shutdown()
+        #expect(await model.coordinator.hasKey(GrokBotAdapter.keyAccount(setup.agentID)))
+        #expect(try await model.coordinator.setting(GrokBotAdapter.webhookSetting(setup.agentID)) == "https://example.invalid/routines/trigger")
     }
 }
 

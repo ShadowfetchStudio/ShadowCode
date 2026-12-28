@@ -1,3 +1,151 @@
+# Build 1299 · CTO · Initial independent review, 27 December 2026
+
+Victoria Sterling gave **70/100** and withheld approval. The independently delivered Markdown is reproduced below with trailing whitespace removed. The original is preserved under board97/reviews/sc1299-v1/01/ with SHA-256 `e990a45fdf99f48d5de1f2550d4e7707e2cd1febd3ff43d91a7dca4bf08260ac`. Each assessment covers the evidence available when the reviewer signed off.
+
+# ShadowCode enterprise review · Chief Technology Officer
+
+**Victoria Sterling · 01 · independent initial assessment · 27 December 2026 · private**
+
+**70/100 · BLOCKED.** Keep production paused. The native app has a credible ownership model for ordinary sends and good evidence of orderly restart on one Mac. Two decisions put that model at risk. A failed Git inspection can be described as a clean build. A failed attempt to establish exclusive library ownership can allow recovery to proceed without a lock. Correct those paths before relying on the product in a managed fleet. The evidence does not show that either failure happened during this build.
+
+## Candidate and method
+
+I checked branch `review/board97-sc` at `6f5e79574318a3016e974d0062c5f4f386e1cabd` in `projects/shadowcode-board97`. The tracked tree was clean. The revision count and the archived plist both give build 1299, version 3.0.2. The test ZIP SHA-256 is `f4335dc09d1c5c49c0e4ac93eb1c157fe46fa42969605ef7d5f54b3631f251ec`. The frozen rubric SHA-256 is `17a80d9ec6c8e209dc225c947ebc209cd474c72684c28217f5ed841c8d92ee64`. I verified all six file references in the freeze, all ten lock and manifest hashes, and 34 selected source, test and documentation files against the candidate input inventory.
+
+I independently read code, inspected ZIP members in memory and replayed saved records. I did not launch ShadowCode, run a build, invoke product scripts, use accounts or exercise a live provider. The saved Mac build used Swift 6.4 on arm64, macOS 27.3.1, Apple M6, 24 GiB. This is a room probe with a scripted agent and ad hoc signing. The portable 2.3.1 evidence comes from local Rust and web jobs at the same source revision. Neither a Windows nor a Linux deployment is demonstrated by the Mac ZIP.
+
+Source paths below start in the product checkout. Evidence paths start under `projects/board97/evidence/sc`. The accompanying JSON binds the evidence and this report by hash. I used the initial rubric only. No corrections, earlier releases or peer judgments contribute to the score.
+
+## Five judgments
+
+| Check | Raw mark | Basis and deductions |
+|---|---:|---|
+| Module ownership | 20/25 | The package enforces a one-way UI dependency. The adapter interface and transaction boundary are clear. Deduct 3 for concentrating independent change paths in Coordinator and Store, 2 for weak enforcement of service boundaries and incomplete maintenance guidance. |
+| Migration and scale | 14/20 | Version checks, backup validation, transactional writes, restore failure cases and ordered export earn credit. Deduct 3 for uncertain exclusivity during recovery, 2 for best-effort backup and incomplete multi-step rollback evidence, 1 for unbounded export memory by payload. |
+| Platform compatibility and dependencies | 14/20 | Architecture, target, dependency pins and the local backport are inspectable. Deduct 4 for unverified target environments and 2 for the unqualified maintenance burden of separate native runtimes and external adapters. |
+| Build integrity | 14/20 | File and program digests, staged replacement and test-specific identity reconcile. Deduct 3 for treating failed source inspection as clean, 1 for separate app and receipt publication, 2 for missing hosted and distributable provenance. |
+| Operational evidence | 8/15 | Repeated synthetic window, restart and short stress evidence is useful. Deduct 2 for unexplained first-send delays, 3 for absent full-duration and full-suite proof, 2 for missing real service and fleet recovery exercises. |
+
+### 1. Who owns a change
+
+`macos/Package.swift:4–43` sets strict Swift 6 compilation and separates the app, Kit and watchdog. I found no direct SwiftUI, AppKit or ShadowCodeApp import in Kit. `macos/Sources/ShadowCodeKit/Adapters/AgentAdapter.swift:350–426` separates session lifetime and permission replies from detection and connection. `Adapters/OtherAdapters.swift:133–149` centralizes construction.
+
+Following one submission from `macos/Sources/ShadowCodeApp/Model/AppModel.swift:1204–1238` through `ShadowCodeKit/Coordinator/Coordinator.swift:1141–1159` to `ShadowCodeKit/Persistence/Store.swift:1456–1498` shows synchronous registration, room verification and a single transaction for participants, message, draft clear and task creation. For brevity, Swift source paths beginning with `ShadowCode`, `ShadowCodeApp` or `ShadowCodeKit` below are relative to `macos/Sources`. Bare Swift file names refer to these same modules.
+
+The risk is how much must be understood to change one rule. Coordinator spans 3,275 lines including shutdown, approvals and inference settings (242–285, 2319 onward, 3174 onward). Store spans 2,353 lines covering format upgrades, caching, admission and restart. Both reside in one Kit target. The gateway is publicly reachable and the settings view reads it directly (`Coordinator.swift:34–74`, `ShadowCodeApp/Views/SettingsView.swift:486–489`). The view reads an address only. I found no unauthorized write there. The architecture guide at `macos/ARCHITECTURE.md:25` omits the bounded paused-queue exception in `Store.swift:1080–1112,1344–1367`. Engineers investigating a 514-row return could instrument the wrong connection.
+
+The portable Service routes requests and its runtime selects Vendor or Local (`native/core/src/service.rs:333–371`, `runtime.rs:33–65`, `engine.rs:800`). I would assign owners to admission, recovery and adapter compatibility across both products. Keep a single writer and move read policy behind narrow interfaces. File length alone is not a defect. My preference for explicit responsibility boundaries is a maintainability judgment.
+
+### 2. Upgrade, rollback and capacity
+
+Mac schema 8 uses forward steps with a transaction per step and rejects a higher version (`Store.swift:196–255,401–413`). `ShadowCodeKit/Persistence/LibraryBackup.swift:60–113,254–266,316–350` checks ownership, validates copies and tries an upgrade before restoring an older copy. Portable schema 28 takes a backup of an existing older database and commits the steps together (`native/core/src/store.rs:97–99,306–369`). These are distinct recovery contracts. `README.md:116–123,276–277` explains the older Mac versions' downgrade limit and leaves 2.x history separate. Budget for two restore procedures and user support when a replacement app shows an empty history.
+
+`runs/scq07-named/stdout.log:24–29,62–63` records protection of unowned files, partial rollback reporting, failed format change and older-copy fallback. The failed migration fixture starts at version 7 and fails the next step (`macos/Tests/ShadowCodeKitTests/LibraryStorageTests.swift:476–489`). It cannot show what remains after an earlier step has already committed. Portable migration and downgrade checks appear at `runs/sc_6f5e7957_f433_001-legacy/stdout.log:537,1174,1860,1875`.
+
+The Release export passed for 100,001 short, equal-timestamp rows, with every body checked in order (`runs/opt-scq07-sc-export/stdout.log:5–6`, `macos/Tests/ShadowCodeKitTests/RoomLifecycleTests.swift:303–327`). The separate reader ends its transaction before encoding, but materializes the projected records and then returns the encoded data (`Store.swift:976–996`, `Coordinator.swift:633–639`). Measure peak memory by bytes before promising capacity for years of long replies.
+
+### 3. Operating the two platforms
+
+I matched all 121 files under `vendor/glib-0.18.5` to its local provenance inventory. The only difference from original hashes was `src/variant_iter.rs`, which matched the recorded patch. No extra files or symlinks appeared. This is a local integrity check. `Cargo.toml:7–17` and `vendor/glib-0.18.5.README.md:9–20` identify a patch that needs its own regression and retirement owner. The Mac Metal helper (`macos/scripts/build-llama.sh:17–48`) and portable Vulkan/CPU pin (`tools/llama.cpp.pin:1–4`) use different commits. A runtime upgrade needs separate validation, notice inventories and rollback plans.
+
+I summed 95 successful Rust suite summaries to 1,522 passed, zero failed and 20 ignored. The ignored-list job only lists. Separate completed runs cover three of those identities, built-project cleanup, a saved results page and a silent loopback download (legacy log lines 176, 2066 and 681, plus the builtui, savedpage and loopback logs). I did not infer the other 17. The desktop debug build completed locally. The UI log records 870 tests at line 203. The web bundle check excludes test transport and reports a chunk-size warning. Neither a test DOM nor a build exercises the target window manager or installer. Check supported macOS 15 hardware, current macOS, Linux package variants and Windows installation, updates and recovery. Intel Mac is outside the declared support range (`README.md:77–79`).
+
+### 4. What the artifact proves
+
+I verified all seven digests in `bundle/scq07-zip/result.json`. The original and extracted maps agree. Reading the ZIP directly, all 38 application files matched in digest, size and permission bits. The remaining 45 non-directory entries were Apple metadata. There were no case-folded path collisions. All three signed program hashes match the build receipt at `room/scq07-b/ShadowCode Test-build-receipt.txt:10–12`. The Mach inventory reports arm64, minimum 15.0 and system dependencies for each. All 22 directly compared source resources matched, including the fake agent. The 17 listed third-party license texts and the product license were nonempty. This does not resolve the attribution questions in `macos/THIRD_PARTY_NOTICES.md:27–31` and `docs/RELEASING.md:21–22`.
+
+`macos/scripts/build-app.sh:29–48,74–109` restricts the probe to the test identity and signs inside out. `macos/scripts/promote.swift:36–43` swaps the app, then the shell moves the receipt separately. The swap fixture records 1,000 exchanges. No evidence establishes pairwise atomicity. `.github/workflows/ci.yml:9–131` defines split Mac jobs. `docs/RELEASING.md:5–22` requires a manual release process. A program stamp, a local fixture and a test ZIP cannot establish hosted results, distribution signing, notarization or Gatekeeper behavior.
+
+### 5. What operations can count on
+
+The four discovery inventories agree on 1,165 Swift identities, 320 App and 845 Kit. The stamped log confirms 318 executions and two skips (`runs/opt-scq07-sc-shots/stdout.log:55–56,826,863,1016`). Both skipped methods ran separately in optimized tests (`runs/opt-scq07-sc-bench/stdout.log:73,101`). The 38 focused executions reconcile to 34 distinct identities. Their union with the stamped executions covers 338 distinct identities in these two groups. The 139 and 20 PNG counts match the configured output folders. I did not treat screenshots as live acceptance. The debug Kit job had no completed result at my evidence cutoff of 16:25 UTC. I excluded its progress log.
+
+I checked the recorded source and program digest in 22 room subtrials, their result and log digests and 176 supporting file hashes. For each of 80 fills I matched the original 230 durations to its cycle, recomputed p99, checked order and observer markers, and read the restart result. Each reopen reported 230 paused, one interrupted, no pending approvals and no probe write. Those markers cover the fixture's named file and states (`ShadowCode/RoomProbe.swift:80–95`). I did not reread the underlying databases.
+
+| Saved run | Fills | Sends | Above 50 ms | Maximum ms |
+|---|---:|---:|---:|---:|
+| Qualification, 10,000 prior rows | 30 | 6,900 | 0 | 43.013834 |
+| Diagnostic matrix | 32 | 7,360 | 2 | 426.372042 |
+| Diagnostic history series | 18 | 4,140 | 1 | 81.151417 |
+
+See `room/scq07-q/result.json:237–239`, `scq07-m/result.json:1130–1132` and `scq07-r/result.json:235–237` under the same room directory. The 500-item Kit benchmark also records a 98.202292 ms send at 273 (`runs/opt-scq07-sc-queue/stdout.log:7`). These workloads differ. The qualifying result stands on its own.
+
+The log `runs/opt-scq07-sc-stress/stdout.log` at lines 6–11 and 77–85 records 272 gateway requests over three rounds, 565 rooms with 1,695 turns in a separate session exercise and 150 good mixed requests. The gateway and session tests lasted 66.765 and 62.166 seconds respectively. `macos/TESTING.md:247–251` calls for hours of work. The board also requires at least 28,800 active seconds (`tools/gate.py:75–79`). Short runs cannot qualify long-lived resource behavior.
+
+## Confirmed findings and adverse cases
+
+### VS-01 · P2 medium · build provenance
+
+**Executed independent logic replay only.** I isolated the status predicates from `macos/scripts/build-llama.sh:35–41` and `macos/scripts/build-app.sh:96–109` in Bash with `set -euo pipefail`. Substitute a status producer that emits no stdout and returns 128 after revision lookup succeeds. Compare it with success and no output, a tracked modification, and the helper's permitted ignored build directory. The correct outcome on inspection failure is to stop before helper reuse or app promotion and issue no clean receipt.
+
+| Status producer | Helper predicate | App receipt predicate |
+|---|---|---|
+| Success, empty | Proceed | uncommitted_changes=no |
+| Success, tracked modification | Stop | uncommitted_changes=yes |
+| Success, allowed ignored directory | Proceed | Outside this control |
+| Failure 128, empty | Proceed | uncommitted_changes=no |
+
+The helper's `|| true` swallows pipeline errors along with an empty filter result. The app tests stdout length and loses the status. This can falsely certify a clean input and impede incident reconstruction. The candidate's separate clean freeze and file checks are meaningful counterevidence. No faulty binary was demonstrated. Capture Git output and check status before filtering, record the revision before and after compilation, and reject unknown or changed input. Add fixture failures for an unreadable index, partial stdout and a revision change. Require nonzero exit and no new app or receipt. The successful build fixture covers dirty content and ignored UI files (`macos/scripts/test_build.sh:87–95`), a different condition.
+
+### VS-02 · P2 medium · exclusive library ownership
+
+**Confirmed by source inspection. No two-process fault was executed.** Start with the app's lock request (`ShadowCodeApp/ShadowCodeScene.swift:256–261`). Trace an unexpected directory-open error or inject an I/O error into the lock closure on an otherwise accessible local library. Expect startup to stop or retry before opening a writer. `ShadowCodeKit/Coordinator/LibraryLock.swift:22–38` returns nil for every open failure and all terminal lock errors except contention. `Coordinator.swift:148–162,186–197` accepts nil and proceeds to store initialization and, if opening succeeds, restart recovery. `Store.swift:1693–1736` can settle in-flight work and expire approvals. Quarantine and restore also accept optional locks (`Store.swift:420–425`, `LibraryBackup.swift:221–230`).
+
+The documented unsupported-volume fallback (`README.md:299–302`) explains the choice for drives without locking. The implementation also treats an unexpected local error as lack of capability. A second writer could then mistake live work for interrupted work. I did not observe overlapping writers, altered user data or data loss. Separate unsupported capability from transient faults, propagate unexpected failures and require positive ownership for repair. Extend `macos/Tests/ShadowCodeKitTests/TwoCopiesTests.swift:10–37,99–114` with unexpected open and lock errors while the first process holds an active turn and approval. Verify unchanged tasks, approvals, markers and file identities, then verify a clean retry.
+
+### VS-03 · P3 low · upgrade instructions
+
+**Confirmed by comparing documentation and source. No disk-pressure run.** Read `README.md:289–292` as an operator planning rollback, then follow a version 7 open with 1,000 bytes of reported free space and adequate actual space for the schema change. The instructions should state whether a copy is guaranteed. The paragraph says a copy is made, while `LibraryBackup.swift:93–96` can refuse it and `Store.swift:223–239` logs that failure and continues. The fixture explicitly expects version 8 with no copy (`macos/Tests/ShadowCodeKitTests/LibraryStorageTests.swift:333–338,408–414`). I verified its inventory identity, without granting execution credit. The earlier warning at README lines 116–123 correctly says “normally” and recommends an independent backup. Align both passages, surface skipped copies to operators and verify the warning with and without space. Otherwise staff could count on a recovery point that was never made.
+
+## Separate concerns and follow-up
+
+**First-send challenge, executed on saved evidence.** I separated the first sample from every subsequent send, then paired the warm 10,000-row, non-streaming trials with tracing on and off. All three diagnostic misses were first sends in the second, kill-labelled fill of a pair. None of the 11,450 later diagnostic sends exceeded 50 ms. See `room/scq07-m-lwiu/run.log:33–42`, `room/scq07-m-lwit/run.log:35–44` and `room/scq07-r-1000/run.log:115–124`. Termination happens after measurement (`ShadowCode/RoomProbe.swift:189–200,226–233`). The runner orders Quit before Kill (`macos/scripts/room-quit.py:343–351`). Mode and order are confounded.
+
+In the traced warm pair, send 1 took 208.027042 ms between commit markers on the slow path versus 0.294042 ms on its paired control. The slow interval consumed 1.293834 ms on the same thread's CPU clock. It reported 14 WAL pages, below the 8,000-page hard checkpoint threshold. See the two `scq07-m-lwit` trace files, send 1, events `commit.begin`, `wal.pages`, `commit.end`, and `ShadowCodeKit/Persistence/SQLite.swift:95–99,357–396` plus `ShadowCodeKit/Support/RoomTrace.swift:93–104`. This localizes one delay. It does not identify a disk, scheduler or checkpoint cause for all three. Reverse the order, preserve the first send in every trial and repeat with controlled storage load and the same durability settings.
+
+**Interrupted upgrade, proposed only.** Migrate a seeded version 6 library through a successful step 7, force step 8 to fail after the backup was skipped, then reopen with space restored. Check both version markers, records, restart behavior and the documented rollback route. Repeat against a full disk and a read-only backup destination. Existing single-step failure evidence cannot settle this case.
+
+**Interrupted distribution preparation, proposed only.** Stop after app exchange and before receipt replacement (`macos/scripts/build-app.sh:108–109`). Verify that a stale receipt cannot authorize the new app. Publish an immutable versioned directory containing both and select it through one atomic operation, or require a digest check on every consumer.
+
+## Initial recommendation
+
+Hold enterprise acceptance until VS-01 and VS-02 are corrected and independently retested. Correct the backup instructions. Complete the native suites, full-duration endurance, sanitizers, real platform upgrades and restoration, authorized provider and bridge checks, approval and privacy exercises, accessibility, hosted checks and independent distribution validation. Preserve the remaining board requirements including SC-048 and SC-138. No release approval follows from this review.
+
+For the next five years, the recurring expense is maintaining two migration procedures, two runtime builds and a growing adapter compatibility matrix. Keep the products separate where their operating systems require it. Share test vectors for admission, cancellation, rollback and provider changes. Assign an accountable maintainer to each contract and track upgrade effort, recovery time and peak memory at each supported scale. There is no defensible staffing or dollar estimate in these records.
+
+---
+
+# ShadowCode · 25 December 2026 · CTO · Victoria Sterling
+
+The second pass appears first. A reviewer’s checkpoint may predate final reruns. Record 16 contains the final execution results. The central disposition in 13 resolves duplicate reports and supersedes interim statuses.
+
+# Victoria Sterling • CTO • second review • ShadowCode
+
+**SC-CTO-01 independently verified.** In the board worktree, `macos/scripts/build-app.sh:13–16` now rejects invalid options before choosing an identity. In a fresh scratch Git fixture I reran the original typo and trailing argument plus duplicate, empty, case and whitespace variants. All six exited 2 before identity selection or Swift. Both valid forms reached the Swift stub with their intended IDs (`scratch/board25/second/cto-probes.log`). The added regressions at `macos/scripts/test_build.sh:10–17` cover the original two cases. Logs `sc-script1` and `sc-package` exited 0 including replacement tests, bundle checks and launch with a new library. I read the packaged plist and independently matched all three program SHA-256 values to the receipt for test build 1249. It reports uncommitted changes.
+
+**Challenge to Hayes.** Seven repeated pages establish failure to advance, not an observed infinite wait. The original loop had no independent bound. The actual bridge tests now cover repeated, alternating and 200 distinct empty pages, pre-cancellation, two valid pages and archived records. The JSON and SSE fixtures verify rejected IDs and subsequent session preservation (`macos/Tests/ShadowCodeKitTests/BridgeTests.swift:233–304`, `sc-core1:289–301`). Accept both narrow corrections. Page limits do not settle disconnect while refreshing. `ShadowBridge.swift:450–464` holds a connection across awaits. Keep a delayed disconnect or scope-change test pending, separate from the reproduced defects.
+
+**Revised 91/100, up from 82.** Module ownership 22/25 and dependencies 19/20 unchanged. Migration and scale 18/20 (+1 from 28 recovery tests in `sc-sre-final`), build integrity 19/20 (+5 for identity and receipt verification), operational evidence 13/15 (+3 for actual bundle launch and replacement tests). **VERIFICATION INCOMPLETE.** Current full suites, interrupted receipt promotion, oldest-OS behavior, hosted checks and a clean signed distribution archive were not all verified in this pass.
+
+## Independent intake
+
+# Victoria Sterling • CTO • ShadowCode • initial review
+
+1. **Summary.** Continue investing in the native Mac architecture. Its test and production builds need an unambiguous identity contract.
+2. **Initial score 82/100.** Module ownership 22/25 for the one-way UI dependency and separate watchdog, with substantial routing concentrated in one actor. Migration and scale 17/20 for transactional steps and separate read paths, pending concurrent recovery. Platform and dependencies 19/20 for Swift 6, arm64 and pinned model source. Build integrity 14/20 for signature checks and receipts with the argument failure below. Operational evidence 10/15 for distinct CI jobs without observed results for this revision. Same five criteria apply on retest.
+3. **Inspected.** Clean main `2b883589`, Mac 3.x package, persistence, coordinator, model helper, build, install and CI.
+4. **Evidence.** `macos/Package.swift:4-43` sets Swift strictness, macOS 15 and target direction. Under `macos/Sources/ShadowCodeKit`, `Coordinator/Coordinator.swift:27-59` separates display, search and draft reads. `Persistence/Store.swift:198-217,346-357` attempts a backup, rejects newer schemas and commits each upgrade step. `macos/scripts/build-llama.sh:17-41` pins Metal inputs. `.github/workflows/ci.yml:68-123` separates app, shipped-style and assembled-app tests.
+5. **Confirmed SC-CTO-01 · P2 · build isolation.** In a disposable Git repo, copy `macos/scripts/build-app.sh`, put a Swift stub exiting 39 first on PATH, and trace with bash -x. Both `--tset` and `--test unexpected` reached the stub. The typo selected `com.shadowfetch.shadowcode`. Lines 16-20 inspect only argument one and line 29 discards the rest. Lines 73-87 would apply the selected identifier and signing path. A tester could produce a real-identity app by mistake. Neither signing nor launch occurred. Expected an immediate usage failure.
+6. **Concerns to verify.** Promotion and the separate receipt move at `macos/scripts/build-app.sh:92-104` leave an interruption window. Verify how consumers detect a stale receipt. No mismatch reproduced.
+7. **Correction.** Accept zero arguments or exactly one literal `--test`. Reject every other combination before Git, compilation or signing. Keep both valid defaults.
+8. **Required tests.** Extend `macos/scripts/test_build.sh` with misspelled, empty, duplicate and trailing arguments. Require exit 2 and zero subprocess builds. Both valid invocation forms reached the stub with their intended IDs. Repeat Swift, shipped-style, isolated test bundle and rollback tests. Exercise older and newer schemas with synthetic libraries.
+9. **Coverage.** Source review and four isolated argument probes only. No production launch, current hosted results, oldest-OS run, signed archive, legacy 2.x validation or five-year scale claim.
+10. **Initial recommendation.** VERIFICATION INCOMPLETE. Hold release while the P2 and required deployment checks remain open.
+
+---
+
+## Earlier board record
+
 # Reviewer 01 · Chief Technology Officer · ShadowCode for Mac
 
 Reviewer: Victoria Sterling. Round 1, independent, read-only. Baseline 92eb5ffc.

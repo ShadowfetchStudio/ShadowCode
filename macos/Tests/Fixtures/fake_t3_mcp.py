@@ -128,6 +128,11 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/oauth/mcp/revoke":
             f = dict(urllib.parse.parse_qsl(raw.decode()))
             with lock:
+                if state["config"].pop("hold_revoke", False):
+                    state["stats"]["holding"] = True
+                    lock.wait_for(lambda: not state["stats"].get("holding"), timeout=10)
+                if state["config"].get("revoke_unavailable"):
+                    return self.reply(503, {})
                 state["revoked"].append(f.get("token", ""))
                 state["tokens"].pop(f.get("token", ""), None)
                 lock.notify_all()
@@ -142,6 +147,9 @@ class H(BaseHTTPRequestHandler):
         with lock:
             if path == "/_test/config":
                 state["config"].update(body)
+            elif path == "/_test/release":
+                state["stats"]["holding"] = False
+                lock.notify_all()
             elif path == "/_test/emit":
                 state["seq"] += 1
                 tid = body.get("threadId"); t = state["threads"].get(tid)
@@ -184,10 +192,22 @@ class H(BaseHTTPRequestHandler):
         if method == "initialize":
             return self.reply(200, {"jsonrpc": "2.0", "id": mid, "result": {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}},
                                                                          "serverInfo": {"name": "T3 Code", "version": "0.1.16"}}}, headers={"Mcp-Session-Id": "fixture-session"})
-        if method == "tools/list": return ok({"tools": TOOLS})
+        if method == "tools/list":
+            with lock:
+                state["stats"]["tools_session"] = self.headers.get("Mcp-Session-Id")
+            if "tools_reply" in cfg:
+                reply = cfg["tools_reply"] or {"id": mid, "result": {"tools": [{"name": "matched"}]}}
+                message = dict(reply, jsonrpc="2.0")
+                headers = {"Mcp-Session-Id": "replacement-session"}
+                if cfg.get("tools_sse"):
+                    # The short stream can also contain messages intended for another call.
+                    data = 'data: {"jsonrpc":"2.0","id":-1,"result":{}}\n\ndata: ' + json.dumps(message) + "\n\n"
+                    return self.reply(200, data, headers=headers, ctype="text/event-stream")
+                return self.reply(200, message, headers=headers)
+            return ok({"tools": TOOLS})
         if method == "events/list":
             if not cfg["events"] or cfg["legacy"]: return self.rpc_error(mid, -32601, "Method not found: events/list")
-            return ok({"events": EVENTS})
+            return ok({"events": [e for e in EVENTS if e["name"] != cfg.get("omit_event")]})
         if method == "tools/call":
             return self.tool(mid, access, params.get("name"), params.get("arguments") or {}, ok)
         if method == "events/poll":
@@ -211,13 +231,35 @@ class H(BaseHTTPRequestHandler):
             return ok({"content": [{"type": "text", "text": json.dumps(err)}], "isError": True})
         with lock:
             projects = list(state["projects"]); threads = [dict(t) for t in state["threads"].values()]
-        if name == "t3_project_list": return result({"projects": projects, "nextCursor": None})
+            if state["config"].get("hold_once") == name:
+                state["config"].pop("hold_once")
+                state["stats"]["holding"] = True
+                lock.wait_for(lambda: not state["stats"].get("holding"), timeout=10)
+        if name == "t3_project_list":
+            with lock:
+                pages = state["config"].get("project_pages")
+                if pages is not None:
+                    state["stats"].setdefault("project_cursors", []).append(args.get("cursor"))
+                    # Finite scripts keep a pagination regression from hanging the test runner.
+                    if not pages:
+                        return self.rpc_error(mid, -32000, "Unexpected extra page")
+                    return result(pages.pop(0))
+            return result({"projects": projects, "nextCursor": None})
         if name == "t3_thread_list":
+            with lock:
+                pages = state["config"].get("thread_pages")
+                if pages is not None:
+                    state["stats"].setdefault("thread_cursors", []).append(args.get("cursor"))
+                    if not pages:
+                        return self.rpc_error(mid, -32000, "Unexpected extra thread page")
+                    return result(pages.pop(0))
             pid = args.get("projectId")
             sel = [t for t in threads if args.get("allProjects") or t["projectId"] == pid]
             return result({"projectId": pid, "currentThreadId": None, "threads": sel, "nextCursor": None, "total": len(sel)})
         if name == "t3_thread_read":
-            t = next((t for t in threads if t["threadId"] == args.get("threadId")), None)
+            with lock:
+                requested = state["config"].get("read_other") or args.get("threadId")
+            t = next((t for t in threads if t["threadId"] == requested), None)
             if t is None:
                 return ok({"content": [{"type": "text", "text": json.dumps({"code": "not_found", "message": "No thread with that id."})}], "isError": True})
             detail = dict(t); detail["pendingRequestCount"] = 1 if t.get("waitingForInput") else 0
@@ -237,6 +279,11 @@ class H(BaseHTTPRequestHandler):
             gen = state["drop_gen"]; hb = state["config"]["heartbeat"]
             after = int((params.get("cursor") or "c.%d" % state["seq"]).split(".")[-1])
             truncated = after < state["seq"] - 1000
+            if state["config"].get("truncate_once") == name:
+                state["config"].pop("truncate_once")
+                state["config"]["hold_once"] = "t3_thread_list"
+                truncated = True
+                after = 770
         self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.send_header("Cache-Control", "no-cache"); self.end_headers()
         def send(obj):
             self.wfile.write(("data: " + json.dumps(obj) + "\n\n").encode()); self.wfile.flush()

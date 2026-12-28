@@ -1,3 +1,186 @@
+# Build 1299 · Accessibility · Initial independent review, 27 December 2026
+
+Amelia Foster gave **71/100** and withheld approval. The independently delivered Markdown is reproduced below with trailing whitespace removed. The original is preserved under board97/reviews/sc1299-v1/08/ with SHA-256 `82b9177b591180f855c390d145e603120beeab01bd10fe154434bd0aa3237cad`. Each assessment covers the evidence available when the reviewer signed off.
+
+# ShadowCode 3.0.2 build 1299 · Initial accessibility review
+
+**08 · Amelia Foster · Accessibility Director · 27 December 2026 · Private**
+
+**BLOCKED · 71/100 raw.** In a room with several agents, a keyboard user must be able to tell who will receive the next mention. In a restored draft, a person using speech or a switch must be able to tell which attachment they will remove. The first choice has only a faint tint. The second can have two identical names for different files. Both are P2 findings under this review. Hold acceptance and keep production paused. No correction or release credit.
+
+The strongest evidence in favor is specific. Hosted tests preserve an unfinished selection when the inspector closes, protect covered approvals against accidental activation and check every accessible paragraph through long updates. Those tests intercept announcements before delivery to the screen reader. I did not hear the product speak.
+
+## Identity and method
+
+- Project `sc`, branch `review/board97-sc`, clean tracked checkout at `6f5e79574318a3016e974d0062c5f4f386e1cabd`.
+- Test archive SHA-256 `f4335dc09d1c5c49c0e4ac93eb1c157fe46fa42969605ef7d5f54b3631f251ec`. I read its plist and executable in memory. The bundle is `com.shadowfetch.shadowcode.test`, 3.0.2 (1299), ad hoc per the archive receipt. Executable SHA-256 `704a7bc9b3877398234825e3c44d8656d4a081e3345f64da0aa2f7ead19f9484` matches the room trials.
+- Frozen rubric SHA-256 `17a80d9ec6c8e209dc225c947ebc209cd474c72684c28217f5ed841c8d92ee64`. I verified the freeze references, focused run receipt hashes and the underlying run digests used below. The five judgments use the original caps. The accessibility weight is not applied here.
+- Evidence comes from saved macOS 27.3.1 arm64 room runs and separate native hosted and portable UI tests. I independently inspected files, code, logs, screenshots and colors. I launched no product, builds, GUI, benchmarks, test runner or assistive technology. I used no accounts or peer assessments. No product files were changed.
+- Source locations below are in `projects/shadowcode-board97`. Swift views refer to `macos/Sources/ShadowCodeApp/Views`, model files to its sibling `Model`, and Swift app tests to `macos/Tests/ShadowCodeAppTests`. The design basis was `docs/ui-kit/spec/10-ACCESSIBILITY-INTERACTION.md`, including 4.5 to one for normal text, 3 to one for applicable non-text controls, keyboard continuity and readable state changes. I also checked the Mac guidance in `docs/USER_GUIDE.md` lines 19–55 and the separate earlier desktop section from line 131.
+
+## Score and rationale
+
+| Check | Award | Deducted | Basis |
+| --- | ---: | ---: | --- |
+| Control names and semantics | 19/25 | 6 | The tests distinguish repeated tasks and approval links and inspect transcript values. Three points are withheld for duplicate attachment names and three for unverified rich content navigation, repeated controls and assistive activation. |
+| Keyboard and focus continuity | 16/20 | 4 | Focus and selection return, mention insertion and approval guards have direct hosted evidence. Two points remain for full keyboard traversal through deleting, dialogs and window changes and two for real composition and alternate input. |
+| Legibility and scalable layout | 12/20 | 8 | I could follow the compact primary instructions, diff and recovery choices. Four points are lost to weak secondary text. Four remain for enlarged reflow, real alert rendering and device scaling. |
+| Motion and non-color cues | 10/15 | 5 | Status words, diff marks and motion guards are present. Three points are lost to the mention selection and two remain for live motion, transparency and color overrides. |
+| Accessible task feedback and recovery | 14/20 | 6 | Completion, expiry, denied requests, conflict outcomes and repair have evidence. Two points are lost for inaccessible link refusal, one for contradictory recovery help and three remain for actual speech, braille and recovery under concurrent work. |
+
+## Evidence read and limits
+
+**Native.** Below, S means line numbers in `evidence/sc/runs/opt-scq07-sc-shots/stdout.log`. The plan uses the shipped control style with minimum and SDK stamp 15.0. S 1002–1017 and the observations yield 318 executed passes and two skips among 320 identities. The two comparisons ran separately in the release benchmark log at 69–103. The named run has 17 passes. The queue selection and shipped runs each have four, covering the same methods. I have not added overlapping totals.
+
+- S 505–520, 546–548 and 680–686 align with `InterfaceDetailTests.swift` 277–303 and `InterfaceRoomTests.swift` 871–893, 926–946. Checks include plan status, timer words, progress values and the shortcut label. Accessible static text matches 65 paragraphs through boundary edits, shortening to 32 and regrowth to 33. A separate 313-paragraph sample checks order and content after 30 appends. This establishes text availability in those fixtures. Heading navigation, links and code selection still need a reader.
+- `scq07-named/stdout.log` 37–47 and 55–63 covers shortcut capture, distinct approval links, unavailable tiles and selected instruction contrast. `BoardWorkflowTests.swift` 132–170 checks target identity and no private detail. `scq07-queue-shipped/stdout.log` 7–18 and `QueueAndInboxTests.swift` 90–130, 156–185 check Stop and Resume names through growth, rename and version changes. The comparable attachment case below is missing.
+- S 127–162, 180–188, 251–271 and `CompactWindowTests.swift` 23–53, 136–205 cover repeated presses, text undo, Return on changed files, Escape with selected draft text and a covered card disabled until revealed. In `work-compact-light` the inspector overlaps the decision area. The behavior matches the guarded path in `ApprovalKeys.swift` 247–261 and `InspectorView.swift` 6–37, 308–340. S 556 and `InterfaceRoomTests.swift` 45–66 check insertion of agent 14. S 630 and 650 support scroll continuity. The former simulates recent keyboard input in code at lines 519–535.
+- S 7–22, 522–530, 658–662, 765–771 and 968–976 cover quiet streaming, prioritizing requests, an explicit result after three requests, conflict undo, countdown expiry, rejected sends, repair and fallback copies. `Announcer.swift` 34–99 buffers, coalesces and posts. `InterfaceHarness.swift` 38–39 forces foreground and captures the callback. Its lines 294–324 dispatch AppKit commands or SwiftUI accessibility actions. Neither proves a VoiceOver utterance or physical input. The explicit failure reason, Download Again and the next agent step were visible together in the failed setup render. The hidden-text card explicitly limited the user to denial.
+- `Composer.swift` 22–60, 120–133, 208–247, 291–317 uses a labeled native editor, preferred body font, a 130-point scrolling cap, a marked-text guard and optional rotation on slow saves. The 760-wide window kept its diff, decisions and field visible. `RoomView.swift` 732, 812–831 scales the queue height and pairs state words and symbols. `InspectorView.swift` 521–534 supplies addition and removal words with line endings. The conflict image shows plus and minus marks. `RootView.swift` 147–181, `OnboardingView.swift` 145–152, `AddAgentWizard.swift` 124 and `Companion.swift` 318 consult Reduce Motion. S 395–490 and `InkTests.swift` 443–485 cover selected colors. The test named “larger instructions” checks contrast of selected sentences at normal scale.
+
+**Room runtime.** I rehashed result and raw run logs for all 22 named subtrials of `scq07-q`, `scq07-m` and `scq07-r`, checked completion and matched the binary. The groups had 6,900, 7,360 and 4,140 sends respectively. Across 80 verification records each reported 230 paused, one interrupted, zero approvals and zero writes. For example, `scq07-q-1/run.log` 7–21 covers Cancel, Quit and reopen. `scq07-m-lcat/run.log` 7–23 and 31–44 includes active streaming. The matrix and register runs missed their timing limit at `m-lwiu` line 33, `m-lwit` line 35 and `r-1000` line 115, with maxima of 426.372042, 208.731542 and 81.151417 ms. These are send times. No speech latency or focus loss can be inferred. The export log line 6 tests message ordering beyond 100,000 messages, separate from accessible navigation.
+
+**Portable 2.x.** The completed `sc_6f5e7957_f433_001-ui/stdout.log` 38, 79, 95, 123, 135–148, 168, 176, 202–203 records 870 passing tests in 154 files. I used the relevant component and hook results only. `ui/src/components/Dialog.tsx` 21–89 and its focus test 29–95 cover return to opener and Escape from the palette. `components/shell/ChatView.tsx` 149–180 names the log, turns off streamed announcements and exposes recovery. `Stage.tsx` 388 mounts `Milestones.tsx` 18–77 for deduplicated polite updates. `ui/src/lib/zoom.ts` 5–10 and `hooks/useZoom.ts` 45–80 define 80%–175% zoom, webview application and CSS fallback. `workspace.css` 1084–1093 reduces animation. `hooks/useStickyScroll.test.ts` 47–53 and `lib/findHighlight.test.ts` 130–143 mock the preference. Desktop zoom is also mocked. The built-UI job is a cleanup test. No Linux or Windows reader session was established. The live core directory lacked a completion receipt at the evidence cutoff and I awarded it no credit.
+
+## Confirmed defects and fresh challenges
+
+### SC1299-08-A · P2 · Control names and semantics
+
+**Same-name attachments are indistinguishable.** Source trace only for the colliding pair. In a room attach two present files such as `alpha/notes.md` and `beta/notes.md` in successive picker visits. Reopen the draft and try to remove only the second by its label. Expect two unambiguous targets. `Composer.swift` 337–357, 405–422, 430–452 preserves distinct URLs but uses only the last component for each visible chip, help and accessibility label. Both actions say “Remove attachment notes.md”. The action filters by full URL, so it matters which is selected. This can leave the wrong reference in a message. I observed no unintended send or file deletion.
+
+S 495–497, `InterfaceDetailTests.swift` 70–105 and `composer-attachments.png` establish restoration, a missing marker and removal for different names. They do not exercise collisions. Show the shortest distinctive safe parent suffix and use it consistently in help and the spoken name. Verify both orders, equal parent names at different depths, missing and restored files, label uniqueness, removal by accessibility action and exact remaining draft paths. Avoid broadcasting absolute paths.
+
+### SC1299-08-B · P2 · Motion and non-color cues
+
+**The selected mention depends on a faint tint.** Executed independent pixel comparison in four room images and the scrolled 14-agent image. No live interaction. Type `@` in a multi-agent room, move with arrows and identify the choice before Return. Expect an unambiguous visual position even without hue. In `Composer.swift` 299–335, 363–397, the current row has an 18% accent fill with no check, outline or other visible marker. A selected trait and spoken name exist. In both widths the fill contrast was about 1.22 to one in light and 1.23 in dark. The text itself was clear. Someone can insert the wrong participant while reading names correctly.
+
+Reserve a fixed leading slot for a check or equivalent shape with at least 3 to one contrast. Keep the selection trait, insertion and focus behavior. Verify grayscale, several accents, both contrast levels, Reduce Transparency, list wrapping, filtering and positions 1 and 14. Assert the chosen row and inserted recipient match. S 658 and `InterfaceRoomTests.swift` 715–732 already check the captured names.
+
+### SC1299-08-C · P3 · Legibility and scalable layout
+
+**Secondary text falls below the product target.** Executed saved-image comparisons. Open the sidebar in both contrast variants, follow setup after a failed download and inspect the affected library in compact recovery. Expect normal text at 4.5 to one. The Rooms header stays weak in all four variants. In light appearance the step number, recommendation, footer status and affected folder path also fall short. The user has to work harder to identify their place or confirm which library is affected. Primary recovery instructions and the failure explanation remain readable.
+
+`SidebarView.swift` 61, 86, 168–183 relies on section defaults and secondary styling. `OnboardingView.swift` 44–53, 264–279 and `RootView.swift` 64–74 likewise use secondary text for these details. `CompactWindowTests.swift` 280–314 samples navigation symbols. It does not cover these labels. Apply a tested, contrast-adaptive text style to these words. Re-measure the actual glyphs in both appearances and contrast levels at regular and enlarged sizes, including an actionable waiting count and a long wrapping path.
+
+### SC1299-08-D · P3 · Accessible feedback and recovery
+
+**A refused transcript link gives no readable reason.** Source trace only. In a rendered agent reply activate a link to a formerly saved, now missing document with sound unavailable. Expect a visible, accessible explanation and a next action while focus stays on the reply. `RoomView.swift` 445–456 renders the reply through `MarkdownView.swift` 26–36, 105–111. `macos/Sources/ShadowCodeKit/Security/LinkPolicy.swift` 15–39 supplies reasons for missing or unsupported documents. The refusal branch emits a beep, logs the reason and discards the action. There is no in-app explanation or announcement of the reason there. A person unable to use audio cannot distinguish a refusal from a dead control.
+
+Keep refusal intact. Show the safe reason beside the reply, offer a relevant next step and announce it once without reading the URL. Test missing and unsupported files, repeated activation, an allowed control, focus retention, muted output and braille. I did not open any links.
+
+### SC1299-08-E · P3 · Cognitive accessibility and recovery
+
+**Packaged Help tells users to reattach already restored files.** Executed a byte comparison of the archived Help and source, then checked saved runtime evidence. Use an unsent normal room draft containing attachments, leave it, reopen it and consult ShadowCode Help. Expect guidance to check saved references and replace missing files. The packaged `macos/Resources/Help.html` line 23 says “Attach files again after reopening a room.” Its SHA-256 is `6a29bd943e8a39c9a74da1fc54c8977dced33f597fa12e90f762e0603e305b06`. `macos/Sources/ShadowCodeApp/ShadowCodeScene.swift` 376–380 opens that resource.
+
+S 495–497 and the attachment render show the contrary behavior. `Model/AppModel.swift` 1165–1185, `Composer.swift` 430–438 and `macos/Sources/ShadowCodeKit/Persistence/Store.swift` 901–910, 924–941 preserve and load matching paths. Repeating a picker visit adds effort and makes similar filenames harder to reconcile. Exact URL duplicates are filtered. Explain that room drafts remember file references and that missing files require attention. Keep Quick Chat separate. Test Help against a restored draft with present, missing and same-name references, including after restart. I did not relaunch the app.
+
+## Pixel measurements and provenance
+
+The saved plan at `evidence/sc/runs/opt-scq07-sc-shots/plan.json` lines 56–57 identifies both output directories. I counted 139 and 20 regular PNGs there. Their modification times fall within the recorded run on 27 December, 14:35:08–14:58:20 UTC. S 198, 283, 495, 556, 705 and 929–937 match the generators. See `InterfaceShots.swift` 15–50, `SnapshotTests.swift` 9–20, 150–159 and `SetupSnapshotTests.swift` 19–36. I viewed 28 originals individually with view_image. This is a same-source offscreen render record. The receipt does not individually seal the PNGs or establish an on-screen session with the archive. I recorded my own hashes below.
+
+I read opaque pixels using Python with Pillow and converted sampled RGB values through each embedded ICC profile to sRGB with relative colorimetric intent. The four alert composites were already sRGB. I used the linear luminance formula in `InterfaceHarness.swift` 402–413. Boxes are top-left origin, right and bottom exclusive. Text rows report the maximum glyph-to-flat-background contrast inside the box, a favorable rendered estimate. A tint comparison uses a blank portion of each row. The measurements describe these captured pixels, not every display.
+
+| Sample | Box and reference pixel | sRGB foreground / background | Contrast to one |
+| --- | --- | --- | ---: |
+| Compact mention, light | (384,414,488,422) / (400,444) | #CCDDF4 / #F1F1F1 | 1.22187 |
+| Compact mention, dark | same | #253B58 / #2C2C2C | 1.22705 |
+| Default mention, either | add 200 to every y coordinate | same pairs | same |
+| Agent 14, light | (132,354,215,369) / (149,337) | #CCDDF4 / #F1F1F1 | 1.22187 |
+| Rooms, light and dark, either contrast | (11,155,57,174) / (80,165) | #AFAFAF / #F0F0F0 and #686868 / #282828 | 1.92477 and 2.64581 |
+| Two waiting, compact light approval | (30,536,175,554) / (190,544) | #828282 / #F0F0F0 | 3.37216 |
+| Step and recommendation, failed setup | (665,15,743,37) / (660,25) and (33,129,330,146) / (340,135) | #808080 / #ECECEC and #7E7E7E / #E8E8E8 | 3.34310 and 3.31334 |
+| Connection failure text | (57,199,224,220) / (251,212) | #885913 / #E8E8E8 | 4.91766 |
+| Recovery path, light and dark | (35,186,440,234) / (25,211) | #8B8B8B / #FFFFFF and #A3A3A3 / #1E1E1E | 3.40707 and 6.60896 |
+
+As controls, the selected name in the compact popup measured 6.47449 and 9.70339 to one. The light recovery instruction reached 13.96521. The light sidebar guidance rose from 5.03101 to 8.30243 under the increased-contrast fixture even as the header stayed unchanged.
+
+## Unverified concerns and required manual checks
+
+- **Changed-file alert.** In all four room and Inbox composites, “Approve Anyway” at (532,452,645,471) against (505,461) reached only 2.55420 light and 2.85469 dark. Deny reached 13.02106 and 9.90374. `RootView.swift` 222–229 uses a system destructive role. `InterfaceHarness.swift` 265–281 substitutes plain backing for glass. Treat this as a high-priority live check, not a confirmed shipping contrast failure. Verify the active sheet, keyboard focus ring, Cancel default, Return, Escape and speech before any destructive choice.
+- **VoiceOver and braille.** On the exact packaged test candidate with isolated fixtures, navigate first setup, a long mixed Markdown reply, headings, links, code, tools, diffs, approval expiry, denial, failed send, copy, repair and undo. Check order, rotor navigation, stale announcements, background return and no token chatter under overlapping requests. `MarkdownView.swift` 74–89 styles headings and bullets without explicit heading traits there. Rotor behavior remains unknown.
+- **Keyboard and motor access.** Run all paths without a pointer with Full Keyboard Access on and off. Check Tab and reverse Tab, IME marked text, Escape with nested sheets, focus after deletion, keyboard context menus and recovery of the original selection. Repeat with Voice Control and Switch Control, magnification, slow input and tremor-like repeats. Measure actual hit regions for attach, dictate, send and small task buttons. The small glyphs alone cannot establish hit dimensions.
+- **Display and motion.** Test minimum supported and current macOS on standard-density and Retina displays at increased text sizes and zoom from 760×560 through 1600×1000. Repeat compact and wide layouts with Reduce Motion, Increase Contrast, Reduce Transparency, Differentiate Without Color and alternative accents. Check live toolbar, settings tabs, long paths, spinner behavior, popovers and scrolling while resizing. Offscreen limits are explicit in `SnapshotTests.swift` 9–17.
+- **Portable.** Use NVDA on Windows and Orca on Linux with the packaged webviews. Exercise the keyboard palette, approvals, zoom at both ends, terminal key ownership, conversation milestones, dialog focus, high contrast and reduced motion. No device completion is inferred from DOM results.
+
+The choice of a checkmark and concise path suffix is a design preference. The required outcomes are perceptible selection, distinct targets and understandable recovery. Reassess only against verified changes and new evidence. All independent mandatory gates remain in force.
+
+## Viewed image fingerprints
+
+Names are relative to the saved run's work directory. These hashes bind the images I inspected at review time. The structured evidence references stay within the board repository.
+
+```text
+d0ce4b47bbe4dd84f4f997b76c817d53a52785ab2501198a13c2cbcb8959c125  setup-shots/settings-general.png
+930e62f5195bf64b79e9691e5f90f32cf0d0e64a243c93deab41115623d0faea  setup-shots/setup-connect-downloading-dark.png
+161f9cf12adea54fbf81e80ffc4ef8780ba665f9086dcdf4e334ad3b274e167c  setup-shots/setup-connect-failed.png
+6d0cc533df0670699177aaff827e6c33a3649e9fa6b27789ca79f5bbdcc29bcf  shots/card-hidden-text.png
+0ad21501a0c58f6f9a424d0a395de5913f09fe28c6dc638067de272488c064cf  shots/composer-attachments.png
+8eae86e4d293e8245139d7a4fbb8758d49a4398a2697e7483b163e337ee142ce  shots/composer-many-agents.png
+ae7368bb8083b5fb01c74550b72b04811c345db2cdbeb6808d549ddb5008924d  shots/conflict-review-compact-dark.png
+567723aebcbf5f15f12ef2888b9a4fe44bbc2ad842f3ebe9ba6dc60f6bc361b6  shots/failure-compact-dark.png
+23f8e0ffec7669ace034a54321adf0f056593295fd9dff1a483e76e34eb12e95  shots/newer-changes-inbox-dark.png
+3b3e92c124d6f1b25c5767064dface503252630f123fbd683e9272e69b5f8b00  shots/newer-changes-inbox-light.png
+5dc4e813ff62e962e7032cd28fa60397d9653e366b585310afef9327916bfcc9  shots/newer-changes-room-dark.png
+46a53c78744736bf998cc53762f7dcd15ab6b1a1f00d583b9f0e75b71e2edd80  shots/newer-changes-room-light.png
+72948b338b626d8aa4c8c948e8d06fb8c704d91c18056fede00f7c08589802c0  shots/recovery-compact-dark.png
+8add3b9203efe848591ecfcdb17341d6336a627f7b0c884f0f10bf5cb5b7f03c  shots/recovery-compact-light.png
+bde5f6f0c0cd856632a39f131dfcb1c9c0824ef823de172e331a75d6df2ff6f4  shots/room-approval-compact-light.png
+93c8fa0d30037be0a62cc36c32650fdb9495f2756a8f250a5f02df6cf785f0db  shots/room-approval-default-dark.png
+1b186c04fd38ed1bcbb8fc3d66e198dccc6b8a57944d821ebb072dece234278b  shots/room-long-draft-compact-dark.png
+41955c5c7fcece4aebcf34746082bb7dc21fcad452f475f33b543c9493808e27  shots/room-mention-list-compact-dark.png
+0c3faf3aa74d297bf8ecc02a85286db62b87d151830ebbe4ea52aaa2974301ca  shots/room-mention-list-compact-light.png
+3e81ff4192abe658fa10dc1f3ba2c20d3efed9932855408677848f9d0d0aa7c2  shots/room-mention-list-default-dark.png
+56d6bb7b8f35799d6c30877760129beb1e928c8daa3875bfb66886810c026014  shots/room-mention-list-default-light.png
+53f66f1ceb7025b41a14dcfef5306aa5091c331fcdd0a6e3582f7e4f57b6cf7f  shots/setup-choose-compact-light.png
+9d475f5479ec82deb27c92f9bc32e01d8815e7b492db242d34bdd0fe8f613fb5  shots/sidebar-dark-increased.png
+e8904d03f955e1fb2e37a8778a2e4cf51516145edf7318c58b82eb89622e4d38  shots/sidebar-dark-standard.png
+34fcf4c8d36e5e275a44d41b0098ed014a4f7e8c043de388155ae00d93b6b67b  shots/sidebar-light-increased.png
+5f54516283d419fe31e9280313b92c2e0488605a1234ae6fabdf6a857df5a0fa  shots/sidebar-light-standard.png
+be7584bb1468ca950a5df706a499fdd72f0d41d4366e112030e1dee4bfb9fd0f  shots/window-760.png
+e581d55d384869a2b8af25e5f3c38bc01b2d20426f6ff7b772d84d8b31282e3d  shots/work-compact-light.png
+```
+
+---
+
+# ShadowCode · 25 December 2026 · Accessibility · Amelia Foster
+
+The second pass appears first. A reviewer’s checkpoint may predate final reruns. Record 16 contains the final execution results. The central disposition in 13 resolves duplicate reports and supersedes interim statuses.
+
+## Round 2 · Amelia Foster · Independent accessibility check
+
+**90/100, up from 81.** The unchanged rubric gives 23/25 for names and semantics (+4, distinct approval actions), 17/20 for keyboard and focus (+2, shortcut isolation and activation), 17/20 for legibility and sizing (+2, compact project labels), 14/15 for motion and non-color cues (unchanged) and 19/20 for feedback and recovery (+1, actionable local-file guidance).
+
+**Original P2 verified in the reported scenario.** In scratch/board25/sc/after/conflict-compact-dark.png and conflict-default-light.png the two links now identify OpenCode and Hermes. Under macos/, Sources/ShadowCodeApp/Views/InspectorView.swift:41–50,81–97 preserves IDs, names each request and numbers repeats. Sources/ShadowCodeKit/Persistence/Store.swift:1500–1507 redacts the stored title. Tests/ShadowCodeAppTests/BoardWorkflowTests.swift:132–152 presses both hosted controls via ScreenText.swift:26–35 and asserts their distinct targets, retained pending requests and no private detail. A third simultaneous request tests name uniqueness at the helper level. Reviewed scratch/board25/logs/sc-ui-check:12–26 and sc-ui-shipped:7–21,34. Each run passed the same seven cases with exit zero despite a worker-exit diagnostic. sc-images1:9–13 records 84 renders.
+
+**Challenge to UX.** Both new projects-compact renders show whole action names. Tests at BoardWorkflowTests.swift:84–130 establish model text, simulated progress, checksum failure and button widths. The compact Models capture still ends above the actions, so it cannot establish discoverability by keyboard or spoken feedback. Settings tabs and sidebar symbols remain faint or absent in synthetic dark renders. Check a frontmost window before redesigning native controls or certifying contrast.
+
+**VERIFICATION INCOMPLETE.** The compact callback at RootView.swift:169–185 closes the overlay. The hosted test omits that callback. Its setter also writes the inspector preference (Model/AppModel.swift:215–216,236–238). Test activation and focus on the intended card, resize and relaunch behavior, VoiceOver reading order, long labels, enlarged text and Reduce Motion in a key window. No live session or additional app was launched in this review.
+
+### Independent recheck · 88d1f88a
+
+- **SC25-13 verified for the tested states.** The first candidate dimmed unavailable cards below 4.5:1 (sc-app1:417–458 and sc-shipped1:403 onward). OnboardingView.swift:134–140,165–186 keeps native disabled semantics and changes opacity only during a press. BoardWorkflowTests.swift:155–169 checks accessible names, help and press availability for AutoGPT, OpenHands, Grok Bot and Hermes. sc-tile2:32–40 and sc-tilestyle2:7–15 pass both tests in each style. InkTests.swift:586–625 still requires every badge in both appearances and both selection configurations to reach 4.5:1 and stay below 12:1. Earlier screenshots predate this fix.
+- **SC25-10 verified for guidance and failure handling.** The first candidate lost the tested retry phrase (sc-app1:378–385). ModelsView.swift:38,94–97,124–155 restores it while retaining local-file recovery, progress and conditional downloads. sc-model2:17–53 and sc-modelstyle2:7–43 each pass 15 tests, including light and dark instruction contrast, simulated verification and a real wrong-file rejection. InkTests.swift:410–435 still requires the phrase and at least 4.5:1 contrast. Git confirms unchanged InkTests, ScreenText and StartupFailureTests versus 2b883589. No weakened expectations found.
+
+These targeted results leave the score and live VoiceOver checks unchanged. Successful large-model import remains unverified.
+
+## Independent intake
+
+# 08 · Amelia Foster · Accessibility · ShadowCode 2b883589
+
+1. **Summary.** Conflict review identifies both agents and marks changes with signs as well as color. The inspector loses that distinction exactly where the user chooses a request.
+2. **Initial judgment 81/100, weight 5%.** Fixed criteria for this and subsequent rounds are unambiguous control names and semantics 19/25, keyboard and focus continuity 15/20, legibility and scalable layout 15/20, motion and non-color cues 14/15, accessible task feedback and recovery 18/20. The duplicate labels cost points. Focus, constrained layouts and state feedback lack end-to-end proof. Coverage is a separate gate.
+3. **Inspected.** Mac room, pending approvals, compact inspector, conflict sheet, diff, shortcuts, rendering and contrast tests.
+4. **Evidence.** Reviewed synthetic renders in scratch/board25/sc/first, specifically work-compact-light.png, conflict-compact-dark.png, conflict-default-light.png and conflict-review-compact-dark.png. Reviewed scratch/board25/logs/sc-images showing 2 shipped-style render tests passed. No personal VoiceOver session. Under macos/, Sources/ShadowCodeApp/Views/InspectorView.swift:404–405,594–615 gives diff text and agent choices. RootView.swift:169–179 respects Reduce Motion and provides Escape. Tests/ShadowCodeAppTests/InkTests.swift:119–133 defines a 4.5 contrast threshold. No full-suite conclusion from the in-progress baseline.
+5. **Confirmed P2 · ambiguous pending approval links.** Reproduce with Tests/ShadowCodeAppTests/SnapshotTests.swift:219–243, two agents editing notes.md. In both conflict renders, Waiting for you contains two identical “Edit notes.md” links. InspectorView.swift:38–45 uses the same title for both, with only a different target ID. Users must navigate to each card to discover its requester. The links should identify their intended request before activation. This does not prove a wrong approval or a VoiceOver failure.
+6. **Check further.** At 820×560 the overlay covers Review and Approve Once. RoomView.swift:315–335 scrolls without explicitly dismissing the panel. Test whether focus follows and Escape works from the selected control. The overlay itself is intentional.
+7. **Correct.** Include agent and stored redacted title in visible and accessible link names, with a stable distinguishing detail if these still collide. Preserve target IDs and avoid exposing raw request text.
+8. **Tests required.** Repeat same-file conflicts including long names, keyboard-only and VoiceOver link navigation, verify each destination, dismissal and focus return, no implicit approval. Repeat shipped-style light, dark, stronger contrast, enlarged text and reduced motion checks.
+9. **Unverified.** Live assistive audio, rotor order, keyboard completion and recovery after a denied request, motor targeting, full contrast sweep, enlarged text and macOS version parity. No timed media in these screens.
+10. **VERIFICATION INCOMPLETE.** Hold release pending correction, independent retest and manual checks.
+
+---
+
+## Earlier board record
+
 # 09 · Accessibility review · ShadowCode for Mac
 
 Reviewer 08, Amelia Foster, Accessibility Engineering Director. Round 1, baseline commit 92eb5ffc. Paths are under `macos/Sources/ShadowCodeApp/`.

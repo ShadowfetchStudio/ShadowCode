@@ -1,9 +1,95 @@
 import ShadowCodeKit
 import SwiftUI
 
+/// The floating pane covers part of the conversation. Keep a way back to the
+/// approval cards in view even when someone has scrolled down a long task list.
+struct CompactInspector: View {
+    @Environment(AppModel.self) private var model
+    @FocusState private var closeFocused: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Inspector").font(.headline).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button {
+                    model.inspectorVisible = false
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(.hintInk)
+                .focusable()
+                .focused($closeFocused)
+                .keyboardShortcut(.cancelAction)
+                .accessibilityLabel("Close Inspector")
+                .help("Close Inspector (Esc)")
+                .background(InspectorFocus { closeFocused = true })
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 5)
+            Divider()
+            InspectorView(onRevealApproval: { model.inspectorVisible = false })
+        }
+    }
+}
+
+/// Remember the actual window's first responder. The composer is an AppKit
+/// editor, so a SwiftUI FocusState alone cannot restore its selection.
+private struct InspectorFocus: NSViewRepresentable {
+    let focus: () -> Void
+
+    func makeNSView(context: Context) -> Anchor { Anchor() }
+    func updateNSView(_ view: Anchor, context: Context) { view.focus = focus }
+    static func dismantleNSView(_ view: Anchor, coordinator: ()) { view.restore() }
+
+    final class Anchor: NSView {
+        var focus: (() -> Void)?
+        private weak var previous: NSView?
+        private weak var owner: NSWindow?
+        private var selection: NSRange?
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window else { return }
+            DispatchQueue.main.async { [weak self, weak window] in
+                guard let self, let window, self.window === window, self.focus != nil,
+                      window.attachedSheet == nil else { return }
+                let old = window.firstResponder as? NSView
+                let text = old as? NSTextView
+                guard text?.hasMarkedText() != true else { return }
+                self.owner = window
+                self.previous = old
+                self.selection = text?.selectedRange()
+                self.focus?()
+            }
+        }
+
+        func restore() {
+            focus = nil
+            // Leave a newer selection or a different active editor alone.
+            guard let previous, let window = owner, previous.window === window,
+                  window.attachedSheet == nil, !(window.firstResponder is NSTextView) else { return }
+            // A different control may now have focus, even if the draft
+            // selection is unchanged. Hosting ancestors own SwiftUI focus.
+            if let current = window.firstResponder as? NSView,
+               !previous.isDescendant(of: current), !isDescendant(of: current) { return }
+            if let editor = previous as? NSTextView {
+                guard !editor.hasMarkedText(), let selection, editor.selectedRange() == selection else { return }
+            }
+            window.makeFirstResponder(previous)
+        }
+    }
+}
+
 /// Right pane: plan, approval requests, tasks, artifacts and what agents may do.
 struct InspectorView: View {
     @Environment(AppModel.self) private var model
+    var onRevealApproval: (() -> Void)? = nil
 
     var body: some View {
         if let room = model.currentRoom {
@@ -15,11 +101,11 @@ struct InspectorView: View {
                             ForEach(model.editConflicts) { conflict in
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(conflict.fileName).font(.callout.weight(.semibold))
-                                    Text("\(conflict.first.agentName) and \(conflict.second.agentName) edited lines \(conflict.overlappingLines.lowerBound)–\(conflict.overlappingLines.upperBound).")
+                                    Text("\(conflict.firstLabel) and \(conflict.secondLabel) edited lines \(conflict.overlappingLines.lowerBound)–\(conflict.overlappingLines.upperBound).")
                                         .font(.caption).foregroundStyle(.hintInk)
                                     Button("Resolve Conflict…") { model.resolvingConflict = conflict }
                                         .controlSize(.small)
-                                        .accessibilityLabel("Resolve overlapping edit in \(conflict.fileName) between \(conflict.first.agentName) and \(conflict.second.agentName)")
+                                        .accessibilityLabel("Resolve overlapping edit in \(conflict.fileName) between \(conflict.firstLabel) and \(conflict.secondLabel)")
                                 }
                                 .accessibilityElement(children: .contain)
                             }
@@ -28,8 +114,10 @@ struct InspectorView: View {
                     if model.editConflicts.isEmpty, let resolved = model.lastConflictResolution, resolved.roomID == room.id {
                         InspectorSection("Resolved overlap", systemImage: "arrow.triangle.merge") {
                             Text(resolved.fileName).font(.callout.weight(.semibold))
-                            Text("\(resolved.firstAgentName) and \(resolved.secondAgentName): \(resolved.choice.label).")
-                                .font(.caption).foregroundStyle(.secondary)
+                            Text(verbatim: resolved.outcome)
+                                .font(.caption).foregroundStyle(.hintInk)
+                            Text(verbatim: resolved.contributors)
+                                .font(.caption).foregroundStyle(.hintInk)
                             Button("Undo") { model.undoLastConflictResolution() }
                                 .controlSize(.small)
                                 .accessibilityLabel("Undo conflict resolution in \(resolved.fileName)")
@@ -37,11 +125,16 @@ struct InspectorView: View {
                     }
                     if !waiting.isEmpty {
                         InspectorSection("Waiting for you", systemImage: "hand.raised") {
-                            ForEach(waiting) { approval in
-                                Button { model.scrollTarget = approval.id } label: {
-                                    Label(approval.title, systemImage: "arrow.down.to.line").lineLimit(2).foregroundStyle(.linkInk)
+                            ForEach(ApprovalLink.requests(waiting, model: model)) { request in
+                                Button {
+                                    model.scrollTarget = request.id
+                                    onRevealApproval?()
+                                } label: {
+                                    Label(request.label, systemImage: "arrow.down.to.line")
+                                        .fixedSize(horizontal: false, vertical: true).foregroundStyle(.linkInk)
                                 }
                                 .buttonStyle(.link)
+                                .accessibilityLabel(request.label)
                             }
                             Text("Approval cards are at the end of the conversation.").font(.caption).foregroundStyle(.hintInk)
                         }
@@ -72,6 +165,25 @@ struct InspectorView: View {
     }
 }
 
+/// Use only the stored, redacted title. Number otherwise identical requests in
+/// their card order so even repeated proposals from the same agent are distinct.
+struct ApprovalLink: Identifiable {
+    let id: String
+    let label: String
+
+    @MainActor static func requests(_ waiting: [ApprovalRequest], model: AppModel) -> [Self] {
+        let names = waiting.map { model.agent($0.agentID)?.name ?? "An agent" }
+        let labels = zip(names, waiting).map { "\($0) · \($1.title)" }
+        let counts = labels.reduce(into: [String: Int]()) { $0[$1, default: 0] += 1 }
+        var seen = [String: Int]()
+        return zip(waiting, labels).map { approval, label in
+            seen[label, default: 0] += 1
+            let suffix = counts[label] == 1 ? "" : " (request \(seen[label, default: 0]))"
+            return Self(id: approval.id, label: label + suffix)
+        }
+    }
+}
+
 struct InspectorSection<Content: View>: View {
     let title: String
     let systemImage: String
@@ -83,7 +195,7 @@ struct InspectorSection<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label(title, systemImage: systemImage).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+            Label(title, systemImage: systemImage).font(.subheadline.weight(.semibold)).foregroundStyle(.hintInk)
                 .accessibilityAddTraits(.isHeader)
             content
         }
@@ -125,6 +237,7 @@ struct ApprovalCard: View {
     var primary = true
     @State private var reviewing = false
     @Environment(\.approvalGate) private var gate
+    @Environment(\.approvalCovered) private var covered
 
     /// The full text and the engine's own verdict, read when the card appears.
     @State private var live: Coordinator.LiveApproval?
@@ -140,6 +253,9 @@ struct ApprovalCard: View {
     var agentName: String { model.agent(approval.agentID)?.name ?? "An agent" }
 
     var body: some View {
+        #if SHADOWCODE_ROOM_PROBE
+        let _ = RoomTrace.mark("approval.body")
+        #endif
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 if let agent = model.agent(approval.agentID) { AgentAvatar(agent, size: 22).accessibilityHidden(true) }
@@ -190,6 +306,7 @@ struct ApprovalCard: View {
             HStack {
                 // No destructive role: macOS can ignore a first click on such a button, and Deny is the safe answer.
                 Button("Deny") { answer(false) }
+                    .disabled(covered)
                     .help(primary ? "Deny (⌘D)" : "Deny")
                 Spacer()
                 Button("Review…") { reviewing = true }
@@ -197,7 +314,7 @@ struct ApprovalCard: View {
                     .help(primary ? "See the whole change before deciding (⌘R)" : "See the whole change before deciding")
                 Button("Approve Once") { answer(true) }
                     .buttonStyle(.borderedProminent)
-                    .disabled(!canApprove)
+                    .disabled(covered || !canApprove)
                     .help(primary ? "Allow this one action (⌘Y)" : "Allow this one action")
             }
             Text("Approve Once allows this action only. The agent asks again next time.").font(.caption).foregroundStyle(.hintInk)
@@ -219,7 +336,8 @@ struct ApprovalCard: View {
     }
 
     private func answer(_ allow: Bool) {
-        if gate?.takesClick() ?? true { model.decide(approval, allow: allow) }
+        guard !covered, gate?.takesClick() ?? true else { return }
+        model.decide(approval, allow: allow)
     }
 }
 
@@ -242,6 +360,14 @@ struct ApprovalReviewSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            let requester = model.agent(approval.agentID)?.name ?? "An agent"
+            let room = model.rooms.first { $0.id == approval.roomID }?.title ?? "Unknown room"
+            FittedScroll(maxHeight: 52) {
+                Text("\(requester) in \(room)")
+                    .font(.headline)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+            }
             FittedScroll(maxHeight: 90) {
                 Text(title).font(.title3.weight(.semibold)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             }
@@ -286,6 +412,9 @@ struct DiffView: View {
     @State private var comparison: ReviewLines?
 
     var body: some View {
+        #if SHADOWCODE_ROOM_PROBE
+        let _ = RoomTrace.mark("diff.body")
+        #endif
         let input = ReviewLines.Input(diff: diff, preview: preview, focusLine: focusLine)
         VStack(alignment: .leading, spacing: 4) {
             Label(URL(fileURLWithPath: diff.path).lastPathComponent + (diff.isNew ? " (new file)" : ""), systemImage: "doc.text")
@@ -410,6 +539,7 @@ struct TaskCard: View {
     @Environment(AppModel.self) private var model
     let task: TaskRecord
     @State private var expanded = false
+    @State private var pendingRetry: RepeatRequest?
 
     var body: some View {
         DisclosureGroup(isExpanded: $expanded) {
@@ -422,7 +552,7 @@ struct TaskCard: View {
                 HStack {
                     if model.onOtherVersion(task) { OpenTaskVersionButton(task: task) }
                     else if task.state == .paused { Button("Resume") { model.resume(task) } }
-                    else if task.state.isTerminal { Button("Retry") { model.retry(task) } }
+                    else if task.state.isTerminal { RepeatRequestButton(request: .retry(task), pending: $pendingRetry) }
                     if !task.state.isTerminal { Button("Stop") { model.stop(task) } }
                 }
                 .controlSize(.small)
@@ -435,6 +565,7 @@ struct TaskCard: View {
                 Text(task.objective).lineLimit(2).font(.callout)
             }
         }
+        .confirmGrokBotRepeat($pendingRetry, model: model)
     }
 }
 
@@ -502,7 +633,7 @@ struct PermissionsSection: View {
             if let workspace = model.workspaces.first(where: { $0.id == room.workspaceID }) {
                 Label(workspace.rootPath, systemImage: "folder").font(.caption).lineLimit(2).truncationMode(.middle)
             }
-            Text("Agents with a local model ask before they edit a file, and edits outside the project folder are refused. Most agents can't run commands unless you allow them. \(AgentKind.hermes.commandRule)")
+            Text("\(PermissionSettings.fileEditScope) Most agents can't run commands unless you allow them. \(AgentKind.hermes.commandRule)")
                 .font(.caption).foregroundStyle(.hintInk)
             SettingsLink { Text("Agent Permissions…") }.controlSize(.small)
         }
@@ -524,7 +655,7 @@ struct ConflictBanner: View {
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
                     .keyboardShortcut("c", modifiers: [.command, .shift])
-                    .accessibilityLabel("Resolve conflict between \(conflict.first.agentName) and \(conflict.second.agentName)")
+                    .accessibilityLabel("Resolve conflict between \(conflict.firstLabel) and \(conflict.secondLabel)")
             }
             .padding(.horizontal, 16).padding(.vertical, 8)
             .background(.bar)
@@ -534,8 +665,9 @@ struct ConflictBanner: View {
             // No ⌘Z: it belongs to the text being written.
             HStack(spacing: 10) {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityHidden(true)
-                Text("Resolved \(resolved.fileName) (\(resolved.firstAgentName) vs \(resolved.secondAgentName)): \(resolved.choice.label).")
+                Text(verbatim: resolved.outcomeSummary)
                     .font(.callout).lineLimit(2)
+                    .help(resolved.contributors)
                 Spacer()
                 Button("Undo") { model.undoLastConflictResolution() }
                     .controlSize(.small)
@@ -585,8 +717,8 @@ struct ConflictResolutionSheet: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    authorSection(candidate: conflict.first, shortcutLabel: "⌘1")
-                    authorSection(candidate: conflict.second, shortcutLabel: "⌘2")
+                    authorSection(candidate: conflict.first, name: conflict.firstLabel, shortcutLabel: "⌘1")
+                    authorSection(candidate: conflict.second, name: conflict.secondLabel, shortcutLabel: "⌘2")
                 }
             }
 
@@ -597,14 +729,15 @@ struct ConflictResolutionSheet: View {
                 Button("Keep Both") { resolve(.keepBoth) }
                     .keyboardShortcut("3", modifiers: .command)
                     .help("Keep both agents' changes in order (⌘3)")
-                    .accessibilityLabel("Keep both \(conflict.first.agentName) and \(conflict.second.agentName)")
-                Button("Keep \(conflict.second.agentName)") { resolve(.keepSecond) }
+                    .accessibilityLabel(conflict.sameAuthorNames ? "Keep both edits by \(conflict.first.agentName)"
+                                         : "Keep both \(conflict.first.agentName) and \(conflict.second.agentName)")
+                Button("Keep \(conflict.secondLabel)") { resolve(.keepSecond) }
                     .keyboardShortcut("2", modifiers: .command)
-                    .help("Keep \(conflict.second.agentName)'s version for the conflicting lines (⌘2)")
-                Button("Keep \(conflict.first.agentName)") { resolve(.keepFirst) }
+                    .help("Keep the second edit by \(conflict.second.agentName) for the conflicting lines (⌘2)")
+                Button("Keep \(conflict.firstLabel)") { resolve(.keepFirst) }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut("1", modifiers: .command)
-                    .help("Keep \(conflict.first.agentName)'s version for the conflicting lines (⌘1)")
+                    .help("Keep the first edit by \(conflict.first.agentName) for the conflicting lines (⌘1)")
             }
         }
         .padding(20)
@@ -612,24 +745,24 @@ struct ConflictResolutionSheet: View {
         .onAppear { gate?.hold() }
         .onDisappear { gate?.hold() }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Conflict resolution for \(conflict.fileName) between \(conflict.first.agentName) and \(conflict.second.agentName)")
+        .accessibilityLabel("Conflict resolution for \(conflict.fileName) between \(conflict.firstLabel) and \(conflict.secondLabel)")
     }
 
     @ViewBuilder
-    private func authorSection(candidate: EditConflict.Candidate, shortcutLabel: String) -> some View {
+    private func authorSection(candidate: EditConflict.Candidate, name: String, shortcutLabel: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 if let agent = model.agent(candidate.agentID) { AgentAvatar(agent, size: 18) }
-                Text(candidate.agentName).font(.headline)
+                Text(name).font(.headline)
                 Text("Lines \(candidate.changedLineRange.lowerBound)–\(candidate.changedLineRange.upperBound)")
                     .font(.caption).monospacedDigit().foregroundStyle(.secondary)
                 Spacer()
                 Text(shortcutLabel).font(.caption).foregroundStyle(.secondary)
             }
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("\(candidate.agentName), lines \(candidate.changedLineRange.lowerBound) to \(candidate.changedLineRange.upperBound)")
+            .accessibilityLabel("\(name), lines \(candidate.changedLineRange.lowerBound) to \(candidate.changedLineRange.upperBound)")
             DiffView(diff: candidate.diff, maxHeight: 200, focusLine: conflict.overlappingLines.lowerBound)
-                .accessibilityLabel("Diff from \(candidate.agentName) for \(conflict.fileName)")
+                .accessibilityLabel("Diff from \(name) for \(conflict.fileName)")
         }
         .padding(10)
         .background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 8))

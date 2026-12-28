@@ -153,6 +153,11 @@ public final class ManagedProcess: @unchecked Sendable {
                 let piece = rest[rest.startIndex..<newline]
                 rest = rest[rest.index(after: newline)...]
                 if discardingLine { discardingLine = false; continue }
+                // A newline may arrive in the same read that crosses the limit.
+                guard buffer.count + piece.count <= maxLine else {
+                    buffer.removeAll()
+                    continue
+                }
                 buffer.append(contentsOf: piece)
                 if !buffer.isEmpty { ready.append(buffer) }
                 buffer.removeAll(keepingCapacity: true)

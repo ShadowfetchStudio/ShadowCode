@@ -66,7 +66,7 @@ public struct GrokBotAdapter: AgentAdapter {
             ],
             whatItCannotDo: [
                 "Be controlled by ShadowCode beyond starting a run: there is no official way to stop a run or see its progress.",
-                "Change your project: ShadowCode accepts only a result file and a few kinds of attachments.",
+                "Use ShadowCode’s file approval cards. Check the routine’s own access to your files in Grok Bot.",
             ],
             costNote: "Runs count against your Grok plan and the routine's limits (200 runs an hour per routine).")
     }
@@ -79,7 +79,7 @@ public struct GrokBotAdapter: AgentAdapter {
         let session: GrokBotSession
         do {
             session = try makeSession(config, timeout: checkTimeout)
-            steps.append(.init(name: "Read the routine's address and key", passed: true, detail: "Saved in ShadowCode; the key is in your Keychain."))
+            steps.append(.init(name: "Read the routine's address and key", passed: true, detail: "Using the selected routine for this test."))
         } catch {
             return HealthCheck(outcome: .failed, summary: error.localizedDescription,
                                steps: [.init(name: "Read the routine's address and key", passed: false, detail: error.localizedDescription)],
@@ -89,6 +89,7 @@ public struct GrokBotAdapter: AgentAdapter {
         var failure: String?
         var sent = false
         do {
+            try Task.checkCancellation()
             let objective = "This is ShadowCode's connection test. Write exactly this sentence into result.md: \(ConnectionCheck.phrase)"
             for try await event in await session.send(objective: objective) {
                 switch event {
@@ -101,6 +102,7 @@ public struct GrokBotAdapter: AgentAdapter {
             failure = error.localizedDescription
         }
         await session.close()
+        if Task.isCancelled { failure = "Connection check cancelled." }
         steps.append(.init(name: "Start the routine", passed: sent, detail: sent ? "Grok Bot accepted the run." : (failure ?? "Not sent.")))
         if sent {
             steps.append(.init(name: "Receive the result file", passed: failure == nil,
@@ -124,7 +126,7 @@ public struct GrokBotAdapter: AgentAdapter {
         }
         let webhook = try GrokBotWebhook.validate(endpoint.absoluteString)
         guard let key = config.credential, !key.isEmpty else {
-            throw ShadowError.unavailable(reason: "Grok Bot's webhook key isn't saved.", nextStep: "Open the agent and paste the key from Grok Bot again.")
+            throw ShadowError.unavailable(reason: "Grok Bot's webhook key isn't saved.", nextStep: "Enter the current key in setup. For an existing connection, open its profile and choose Replace Routine Key.")
         }
         return GrokBotSession(webhook: webhook, key: key, dropRoot: Self.dropRoot(home: config.home),
                               resultsRoot: config.profileDirectory.appendingPathComponent("results", isDirectory: true),
@@ -172,13 +174,15 @@ public enum GrokBotWebhook {
         request.setValue("ShadowCode/3.0", forHTTPHeaderField: "User-Agent")
         request.httpBody = try body.encoded()
         let response: HTTPURLResponse
+        try Task.checkCancellation()
         do { (_, response) = try await transport(request) } catch {
+            try Task.checkCancellation()
             throw ShadowError.unavailable(reason: "Grok Bot's webhook couldn't be reached: \(Redactor.redact(error.localizedDescription, knownSecrets: [key]))",
                                           nextStep: "Check your internet connection and the webhook address.")
         }
         switch response.statusCode {
         case 200..<300: return
-        case 401, 403: throw ShadowError.denied("Grok Bot refused the webhook key. Copy the key from the routine again.")
+        case 401, 403: throw ShadowError.denied("Grok Bot refused the webhook key. Enter the current key in setup. For an existing connection, open its profile and choose Replace Routine Key.")
         case 404: throw ShadowError.notFound("Grok Bot doesn't know this webhook. The routine or its trigger may have been deleted.")
         case 429:
             let retry = response.value(forHTTPHeaderField: "Retry-After").flatMap(Int.init)
@@ -199,6 +203,7 @@ public actor GrokBotRateLimiter {
     public init(perRoutine: Int = 200, total: Int = 300) { self.perRoutine = perRoutine; self.total = total }
 
     public func admit(_ routine: URL, now: Date = .now) throws {
+        try Task.checkCancellation()
         runs.removeAll { now.timeIntervalSince($0.at) >= 3_600 }
         let key = routine.absoluteString
         guard runs.count < total, runs.filter({ $0.routine == key }).count < perRoutine else {

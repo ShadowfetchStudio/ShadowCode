@@ -266,6 +266,30 @@ pub fn developer_dir() -> Option<PathBuf> {
     DIR.clone()
 }
 
+/// Apple command shims may try to update a per-account cache even when a command's
+/// HOME and TMPDIR are private. At the system lookup position prefer the installed
+/// tools from the selected Xcode or Command Line Tools. Keep earlier user choices.
+pub(super) fn developer_path(dir: &Path, path: &str) -> Option<String> {
+    let components = dir.to_str()?.split('/').collect::<Vec<_>>();
+    let trusted = matches!(components.as_slice(),
+        ["", "Applications", app, "Contents", "Developer"] if app.starts_with("Xcode") && app.ends_with(".app"))
+        || dir == Path::new("/Library/Developer/CommandLineTools");
+    if !trusted || dir.to_str()?.contains(':') {
+        return None;
+    }
+    let mut entries = path.split(':').collect::<Vec<_>>();
+    let position = entries.iter().position(|entry| *entry == "/usr/bin")?;
+    let developer = dir.join("usr/bin");
+    let toolchain = dir.join("Toolchains/XcodeDefault.xctoolchain/usr/bin");
+    for folder in [&toolchain, &developer] {
+        let entry = folder.to_str()?;
+        if folder.is_dir() && !entries[..position].contains(&entry) {
+            entries.insert(position, entry);
+        }
+    }
+    Some(entries.join(":"))
+}
+
 /// The per-user temporary folder (`DARWIN_USER_TEMP_DIR`), real path.
 pub fn user_temp() -> Option<PathBuf> {
     let mut buffer = vec![0u8; libc::PATH_MAX as usize];

@@ -34,11 +34,19 @@ struct MissionControlView: View {
 
     @ViewBuilder var content: some View {
         let snapshot = bridge.snapshot
-        if snapshot.link == .expired {
+        if snapshot.link == .keychainUnavailable {
+            ContentUnavailableView {
+                Label(snapshot.link.label, systemImage: snapshot.link.symbol)
+            } description: {
+                Text(snapshot.lastError ?? "").foregroundStyle(.hintInk)
+            } actions: {
+                Button("Retry Keychain Access") { bridge.reloadSavedConnection() }.buttonStyle(.borderedProminent)
+            }
+        } else if snapshot.link == .expired {
             ContentUnavailableView {
                 Label("T3 Code sign-in ended", systemImage: "person.crop.circle.badge.exclamationmark")
             } description: {
-                Text("Sign-ins last 30 days and can be revoked in T3 Code. The threads below the last refresh are still shown in Settings › ShadowBridge.").foregroundStyle(.hintInk)
+                Text(BridgeText.reconnect).foregroundStyle(.hintInk)
             } actions: {
                 Button("Reconnect…") { bridge.openConnect() }.buttonStyle(.borderedProminent)
             }
@@ -113,6 +121,7 @@ private struct StatusBar: View {
                 .help(snapshot.lastRefresh.map { "Refresh (last: \($0.formatted(date: .omitted, time: .standard)))" } ?? "Refresh")
                 .accessibilityLabel("Refresh")
                 .keyboardShortcut("r", modifiers: .command)
+                .disabled(snapshot.link == .keychainUnavailable || snapshot.link == .expired)
         }
         .controlSize(.small)
         .padding(.horizontal, 16).padding(.vertical, 8)
@@ -123,7 +132,7 @@ private struct StatusBar: View {
     func linkTint(_ link: BridgeLink) -> Color {
         switch link {
         case .live, .polling: .primary
-        case .reconnecting, .expired: .warningInk
+        case .reconnecting, .expired, .keychainUnavailable: .warningInk
         default: .secondary
         }
     }
@@ -534,7 +543,7 @@ struct ConnectT3Sheet: View {
                     Label("Read only. ShadowCode asks for T3 Code's Read only access.", systemImage: "eye")
                     Label("It sees project names and folders, and the threads, status, models and messages of the projects you choose next.", systemImage: "folder")
                     Label("It can't start, message or stop threads, or answer approvals.", systemImage: "nosign")
-                    Label("The sign-in lasts 30 days, is kept in your Keychain, and can be revoked in T3 Code at any time.", systemImage: "key")
+                    Label(BridgeText.signInStorage, systemImage: "key")
                 }
                 .font(.callout)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -564,6 +573,8 @@ struct ConnectT3Sheet: View {
             }
             if !check.passed {
                 Text("Nothing was saved. Fix the problem above, then try again.").foregroundStyle(.hintInk)
+            } else if bridge.snapshot.connection?.needsPreviousCleanup == true {
+                PreviousSignInCleanup()
             }
         case .chooseProjects:
             Text("ShadowCode reads only these projects. Others are never listed, streamed or stored.")
@@ -615,9 +626,25 @@ struct ConnectT3Sheet: View {
 
 // MARK: Settings
 
+private struct PreviousSignInCleanup: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(BridgeText.previousCleanup).foregroundStyle(.warningInk).fixedSize(horizontal: false, vertical: true)
+            Button("Retry Previous Sign-In Cleanup") { model.bridge.retryPreviousCleanup() }
+        }
+    }
+}
+
 struct BridgeSettings: View {
     @Environment(AppModel.self) private var model
     @State private var confirmDisconnect = false
+
+    static func disconnectNote(hasCopies: Bool) -> String {
+        "ShadowCode will remove its local token, clear projects and threads from the active library and ask T3 Code to revoke this token. Projects and threads in T3 Code stay intact."
+            + (hasCopies ? LibraryCopyText.note : "")
+    }
 
     var body: some View {
         let bridge = model.bridge
@@ -629,7 +656,12 @@ struct BridgeSettings: View {
                     LabeledContent("Address", value: connection.mcpURL.absoluteString)
                     LabeledContent("Access", value: connection.access.label)
                     LabeledContent("Connected", value: connection.connectedAt.formatted(date: .abbreviated, time: .shortened))
-                    LabeledContent("Sign-in", value: BridgeText.expiry(connection))
+                    LabeledContent("Sign-in", value: snapshot.link == .expired ? "Sign-in ended" : BridgeText.expiry(connection))
+                    if snapshot.link == .keychainUnavailable {
+                        Text(snapshot.lastError ?? "").foregroundStyle(.warningInk)
+                        Button("Retry Keychain Access") { bridge.reloadSavedConnection() }
+                    }
+                    if connection.needsPreviousCleanup { PreviousSignInCleanup() }
                     HStack {
                         Button("Reconnect…") { bridge.openConnect() }
                         Button("Disconnect…", role: .destructive) { confirmDisconnect = true }
@@ -641,15 +673,30 @@ struct BridgeSettings: View {
                         LabeledContent(project.title, value: project.workspaceRoot)
                     }
                     Button("Change Projects…") { bridge.chooseProjects() }
+                        .disabled(snapshot.link == .keychainUnavailable)
                 }
                 Section {
-                    Text("ShadowBridge is read-only: it lists projects and threads, follows T3 Code's events and reads threads in the shared projects. It never starts, messages or stops threads. The sign-in token is kept only in your Keychain. Disconnecting ends the sign-in in T3 Code and deletes ShadowCode's copy of T3 Code's data.")
+                    Text("ShadowBridge is read-only: it lists projects and threads, follows T3 Code's events and reads threads in the shared projects. It never starts, messages or stops threads. The sign-in token is kept only in your Keychain. Disconnecting clears the active library cache and requests token revocation from T3 Code. Earlier library copies may still contain projects and threads.")
                         .font(.caption).foregroundStyle(.hintInk)
                 }
             } else {
                 Section("T3 Code") {
-                    Text("Connect T3 Code to watch the projects you choose in Mission Control: which threads are working, on which model, what waits for you, and what finished.")
-                    Button("Connect T3 Code…") { bridge.openConnect() }
+                    if bridge.disconnecting {
+                        ProgressView("Disconnecting T3 Code…")
+                    } else {
+                        if let result = bridge.disconnectResult {
+                            Text(result.message).fixedSize(horizontal: false, vertical: true)
+                        }
+                        if bridge.disconnectResult?.needsRetry == true {
+                            Button("Retry Local Cleanup") { bridge.disconnect() }
+                        } else if let warning = snapshot.lastError {
+                            Text(warning).foregroundStyle(.warningInk)
+                            Button("Retry Loading Connection") { bridge.reloadSavedConnection() }
+                        } else {
+                            Text("Connect T3 Code to watch the projects you choose in Mission Control: which threads are working, on which model, what waits for you, and what finished.")
+                            Button("Connect T3 Code…") { bridge.openConnect() }
+                        }
+                    }
                 }
             }
         }
@@ -658,7 +705,7 @@ struct BridgeSettings: View {
             Button("Disconnect", role: .destructive) { bridge.disconnect() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("ShadowCode ends its sign-in in T3 Code and deletes its copy of the projects and threads. Nothing in T3 Code itself is changed.")
+            Text(Self.disconnectNote(hasCopies: LibraryCopyText.exist(model.coordinator.paths)))
         }
     }
 }

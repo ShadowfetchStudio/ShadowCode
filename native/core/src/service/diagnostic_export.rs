@@ -1,5 +1,5 @@
-//! A deliberately small support snapshot. Doctor's full display response is
-//! never reused as export content; only reviewed identities and statuses cross.
+//! A support snapshot of selected Doctor statuses, recent run records and,
+//! on this computer only, filtered app log lines. Never export the full report.
 use anyhow::{ensure, Context, Result};
 use serde_json::{json, Value};
 use std::{
@@ -15,15 +15,21 @@ pub(super) const LOG_BYTES: usize = 96 * 1024;
 /// Run records of the latest jobs in an export.
 pub(super) const RUNS: usize = 12;
 
-/// A log line without paths: anything that looks like a file path is
-/// replaced (the log already has secrets redacted and home as `~`).
+/// Filter likely paths in log text. A displayed path may contain spaces,
+/// so suppress the remainder of that field instead of splitting at whitespace.
 fn scrub_paths(line: &str) -> String {
+    static START: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let start = START.get_or_init(|| {
+        regex::Regex::new(r#"(^|[\s"'=:(\[`])(?:[a-zA-Z]:|~|\.{1,2})?[/\\][^"\r\n]*"#)
+            .expect("display path regex")
+    });
+    let line = start.replace_all(line, "$1<path>");
     static PATH: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
     let re = PATH.get_or_init(|| {
         regex::Regex::new(r#"(?:~|\.{1,2})?/[^\s"',;:()\[\]]*/[^\s"',;:()\[\]]*"#)
             .expect("path regex")
     });
-    re.replace_all(line, "<path>").into_owned()
+    re.replace_all(&line, "<path>").into_owned()
 }
 
 /// Public model ids (OpenRouter and vendor CLIs); other ids and names can
@@ -159,6 +165,46 @@ fn project(report: &Value, extra: &Value, captured_at: &str) -> Result<String> {
         // paths, configured names or provider output. None are forwarded.
         selected.push(json!({"id":id,"label":label,"status":status}));
     }
+    let runs: Vec<_> = extra["runs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .take(RUNS)
+        .filter(|job| job["run"].is_object())
+        .map(|job| {
+            json!({
+                "status": job["status"].as_str().unwrap_or(""),
+                "run": public_run(&job["run"]),
+            })
+        })
+        .collect();
+    let log = extra["log"].as_array();
+    let lines: Vec<_> = log
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(|line| scrub_paths(&crate::redaction::redact_text(&scrub_models(line)).text))
+        .collect();
+
+    // Describe the filtered snapshot, not the size of the source history.
+    let mut scope = format!(
+        "App version, runtime, OS, architecture and capture time. \
+         Doctor checks ({} included, {omitted} omitted) · Recent runs ({}) · \
+         Filtered app log lines ({}).",
+        selected.len(),
+        runs.len(),
+        lines.len()
+    );
+    if log.is_none() {
+        scope.push_str(" Remote access omits the app log.");
+    }
+    if !runs.is_empty() {
+        scope.push_str(
+            " Runs can span projects and include providers, public model IDs, timestamps, \
+             versions and hashes of settings and rules.",
+        );
+    }
+    scope.push_str(" These checks do not certify a model, package or system.");
     let value = json!({
         "schema": 1,
         "captured_at": captured_at,
@@ -167,21 +213,19 @@ fn project(report: &Value, extra: &Value, captured_at: &str) -> Result<String> {
         "runtime": "rust",
         "os": std::env::consts::OS,
         "architecture": std::env::consts::ARCH,
-        "scope": "Completed local Doctor check statuses only; this is not model, package or full-system qualification.",
-        "excluded": ["credentials", "paths", "project names and source", "custom and local model names", "prompts, answers and file contents", "crash reports"],
+        "scope": scope,
+        "excluded": ["project source", "prompts, answers and file contents", "crash reports"],
+        "filtered": "Credentials, paths and private names are filtered from logs. Review for missed details before sharing.",
         "omitted_checks": omitted,
         "checks": selected,
-        "runs": extra["runs"].as_array().into_iter().flatten().take(RUNS).filter(|job| job["run"].is_object()).map(|job| json!({
-            "status": job["status"].as_str().unwrap_or(""),
-            "run": public_run(&job["run"]),
-        })).collect::<Vec<_>>(),
+        "runs": runs,
         "log": {
-            "note": if extra["log"].is_array() {
-                "The app log's last lines: events, errors and timings only, with secrets, paths and private model names removed."
+            "note": if log.is_some() {
+                "Recent events, errors and timings are filtered for secrets, paths and private model names. Review for private details before sharing."
             } else {
-                "The app log is not included over remote access; it stays on the computer running ShadowCode."
+                "The app log is not included over remote access. It stays on the computer running ShadowCode."
             },
-            "lines": extra["log"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|line| scrub_paths(&crate::redaction::redact_text(&scrub_models(line)).text)).collect::<Vec<_>>(),
+            "lines": lines,
         },
     });
     let content = format!("{}\n", serde_json::to_string_pretty(&value)?);
@@ -239,6 +283,23 @@ impl DiagnosticExports {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn displayed_paths_with_spaces_do_not_leave_a_private_suffix() {
+        for path in [
+            r"C:\Users\Customer Name\Private Project\draft.txt",
+            r"\\share\Private Project\draft.txt",
+            "/Users/Customer Name/Private Project/draft.txt",
+            "~/Private Project/draft.txt",
+            "./Private Project/draft.txt",
+        ] {
+            let line = format!("failed in {path}");
+            assert_eq!(scrub_paths(&line), "failed in <path>");
+            let quoted = format!("failed in `{path}`");
+            assert!(!scrub_paths(&quoted).contains("Private Project"));
+        }
+        assert_eq!(scrub_paths("tool=read_file"), "tool=read_file");
+    }
 
     #[test]
     fn projection_keeps_status_without_doctor_secrets_or_paths() {
@@ -309,6 +370,11 @@ mod tests {
         assert_eq!(runs[2]["run"]["vendor_version"], "codex-cli 0.158.0");
         let lines = value["log"]["lines"].as_array().unwrap();
         assert_eq!(lines.len(), 9);
+        let scope = value["scope"].as_str().unwrap();
+        assert!(scope.contains("Recent runs (3)"));
+        assert!(scope.contains("Filtered app log lines (9)"));
+        assert!(scope.contains("providers, public model IDs, timestamps"));
+        assert!(scope.contains("hashes of settings and rules"));
         assert!(lines[0].as_str().unwrap().contains("tool=\"read_file\""));
         for private in [
             secret,
@@ -333,6 +399,52 @@ mod tests {
         assert!(line(6).contains("model_id=\"api:openrouter:qwen/qwen3-coder\""));
         assert!(line(7).contains("model=\"Codex (vendor agent)\""));
         assert!(line(8).contains("target=\"cli:codex\""));
+    }
+
+    #[test]
+    fn scope_matches_retained_local_and_remote_sections_even_when_empty() {
+        let cache = DiagnosticExports::default();
+        let job = json!({"status":"completed","run":{"model_id":"local:gguf:private-demo"}});
+        for remote in [false, true] {
+            for populated in [false, true] {
+                let mut extra = json!({"runs":[],"log":[]});
+                let mut report = json!({"checks":[]});
+                if populated {
+                    report["checks"] = json!([
+                        {"id":"runtime","status":"pass"},
+                        {"id":"unknown","status":"pass"}
+                    ]);
+                    extra["runs"] = json!(vec![&job; RUNS + 1]);
+                    extra["log"] = json!(["event", null, "timing"]);
+                }
+                if remote {
+                    extra["log"] = Value::Null;
+                }
+                let preview = cache.prepare(&report, &extra).unwrap();
+                let retained = cache.get(preview["id"].as_str().unwrap()).unwrap();
+                assert_eq!(retained, preview);
+                let text = retained["content"].as_str().unwrap();
+                assert_eq!(retained["byte_length"], text.len());
+                assert!(!text.contains("private-demo"));
+                let file: Value = serde_json::from_str(text).unwrap();
+                let scope = file["scope"].as_str().unwrap();
+                let checks = usize::from(populated);
+                let runs = if populated { RUNS } else { 0 };
+                let lines = if populated && !remote { 2 } else { 0 };
+                assert_eq!(file["checks"].as_array().unwrap().len(), checks);
+                assert_eq!(file["omitted_checks"], checks);
+                assert_eq!(file["runs"].as_array().unwrap().len(), runs);
+                assert_eq!(file["log"]["lines"].as_array().unwrap().len(), lines);
+                assert!(scope.contains("App version, runtime, OS, architecture"));
+                assert!(scope.contains(&format!(
+                    "Doctor checks ({checks} included, {checks} omitted)"
+                )));
+                assert!(scope.contains(&format!("Recent runs ({runs})")));
+                assert!(scope.contains(&format!("Filtered app log lines ({lines})")));
+                assert_eq!(scope.contains("Remote access omits the app log"), remote);
+                assert!(!scope.contains("statuses only"));
+            }
+        }
     }
 
     #[test]

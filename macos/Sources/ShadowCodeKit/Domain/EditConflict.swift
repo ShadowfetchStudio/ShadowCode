@@ -67,12 +67,21 @@ public struct EditConflict: Sendable, Equatable, Identifiable {
 
     public var fileName: String { URL(fileURLWithPath: path).lastPathComponent }
 
+    public var sameAuthorNames: Bool { first.agentName.caseInsensitiveCompare(second.agentName) == .orderedSame }
+    // A person can name an agent “Both”. Keep the single-edit commands
+    // distinct from each other and from the combined “Keep Both” command.
+    private var needsPositions: Bool {
+        sameAuthorNames || [first.agentName, second.agentName].contains { $0.caseInsensitiveCompare("Both") == .orderedSame }
+    }
+    public var firstLabel: String { needsPositions ? "\(first.agentName) (first)" : first.agentName }
+    public var secondLabel: String { needsPositions ? "\(second.agentName) (second)" : second.agentName }
+
     /// VoiceOver-ready summary naming both authors, the file, and the overlapping line span.
     public var accessibilitySummary: String {
         let rangeText = overlappingLines.lowerBound == overlappingLines.upperBound
             ? "line \(overlappingLines.lowerBound)"
             : "lines \(overlappingLines.lowerBound) to \(overlappingLines.upperBound)"
-        return "Overlapping edit in \(fileName) on \(rangeText) between \(first.agentName) and \(second.agentName)."
+        return "Overlapping edit in \(fileName) on \(rangeText) between \(firstLabel) and \(secondLabel)."
     }
 
     public init(id: String, roomID: String, path: String, baseText: String, first: Candidate, second: Candidate,
@@ -157,6 +166,26 @@ public struct ResolvedEditConflict: Sendable, Equatable, Identifiable {
     public var resolvedAt: Date
 
     public var fileName: String { URL(fileURLWithPath: path).lastPathComponent }
+
+    /// Use the names captured at resolution, even if an agent is later removed.
+    public var outcome: String {
+        let same = firstAgentName.caseInsensitiveCompare(secondAgentName) == .orderedSame
+        switch choice {
+        case .keepFirst: return same ? "Kept \(firstAgentName)’s first edit" : "Kept \(firstAgentName)’s edit"
+        case .keepSecond: return same ? "Kept \(secondAgentName)’s second edit" : "Kept \(secondAgentName)’s edit"
+        case .keepBoth: return "Kept both edits"
+        case .keepBase: return "Kept the original lines"
+        }
+    }
+
+    public var contributors: String {
+        if firstAgentName.caseInsensitiveCompare(secondAgentName) == .orderedSame {
+            return "Two agents named \(firstAgentName) proposed changes."
+        }
+        return "Proposals from \(firstAgentName) and \(secondAgentName)."
+    }
+
+    public var outcomeSummary: String { "\(outcome) in \(fileName)." }
 
     public init(id: String = newID(), conflictID: String, roomID: String, path: String, firstAgentName: String,
                 secondAgentName: String, choice: EditConflictResolution, beforeResolutionText: String,

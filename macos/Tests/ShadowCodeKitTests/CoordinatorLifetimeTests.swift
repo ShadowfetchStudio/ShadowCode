@@ -5,6 +5,67 @@ import Testing
 @Suite(.serialized) struct CoordinatorLifetimeTests {
     enum Path: CaseIterable, Sendable { case initialized, started, observed }
 
+    @Test(.timeLimit(.minutes(1)))
+    func quittingDrainsABindingGatewayBeforeReleasingTheLibrary() async throws {
+        let root = temporaryDirectory()
+        let paths = AppPaths(root: root.appending(path: "library"))
+        let c = try Coordinator(paths: paths, secrets: MemorySecretStore(), home: root, llamaServer: nil,
+                                adapters: [:], locksLibrary: true)
+        let (entered, signal) = AsyncStream<Void>.makeStream()
+        let (release, finish) = AsyncStream<Void>.makeStream()
+        let startup = Task {
+            defer { signal.finish() }
+            return try await c.bootstrap { gateway in
+                signal.yield()
+                for await _ in release {}
+                _ = try await gateway.start()
+            }
+        }
+        var arrivals = entered.makeAsyncIterator()
+        let arrived = await arrivals.next() != nil
+        defer { finish.finish() }
+        try #require(arrived)
+        let quit = Task { await c.shutdown() }
+        let draining = try await eventually { await c.isDrainingStartup }
+        #expect(draining)
+        #expect(throws: ShadowError.self) {
+            _ = try Coordinator(paths: paths, secrets: MemorySecretStore(), home: root, llamaServer: nil,
+                                adapters: [:], locksLibrary: true)
+        }
+        finish.finish()
+        await #expect(throws: ShadowError.cancelled) { _ = try await startup.value }
+        await quit.value
+        #expect(await c.gateway.baseURL == nil)
+        await #expect(throws: ShadowError.cancelled) { _ = try await c.bootstrap() }
+        let next = try Coordinator(paths: paths, secrets: MemorySecretStore(), home: root, llamaServer: nil,
+                                   adapters: [:], locksLibrary: true)
+        let report = try await next.bootstrap()
+        #expect(!report.uncleanExit)
+        await next.shutdown()
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func quittingCancelsAListenerThatNeverFinishesBinding() async throws {
+        let root = temporaryDirectory()
+        let c = try Coordinator(paths: AppPaths(root: root.appending(path: "library")),
+                                secrets: MemorySecretStore(), home: root, llamaServer: nil, adapters: [:])
+        let (arrivals, signal) = AsyncStream<Void>.makeStream()
+        let startup = Task {
+            defer { signal.finish() }
+            return try await c.bootstrap { gateway in
+                _ = try await gateway.start(timeout: .seconds(40)) { _, _ in signal.yield() }
+            }
+        }
+        var iterator = arrivals.makeAsyncIterator()
+        let arrived = await iterator.next() != nil
+        try #require(arrived)
+        let before = ContinuousClock.now
+        await c.shutdown()
+        #expect(before.duration(to: .now) < .seconds(10))
+        await #expect(throws: ShadowError.cancelled) { _ = try await startup.value }
+        #expect(await c.gateway.baseURL == nil)
+    }
+
     /// No strong references to the services being checked.
     private final class Probe {
         weak var store: Store?

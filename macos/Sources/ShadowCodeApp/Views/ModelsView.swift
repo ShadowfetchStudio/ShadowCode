@@ -35,8 +35,7 @@ struct ModelsView: View {
                         .foregroundStyle(.hintInk)
                     Text("ShadowCode works only with the models listed here. You can use your own copy of a listed model, but not other model files.")
                         .foregroundStyle(.hintInk)
-                    // Import-only models appear once imported (Finder, drag and drop).
-                    ForEach(ModelCatalog.all.filter { entry in entry.downloadable || model.installedModels.contains { $0.id == entry.id } }) { entry in
+                    ForEach(ModelCatalog.all) { entry in
                         CatalogRow(entry: entry, installed: model.installedModels.first { $0.id == entry.id }) { consent = entry }
                     }
                 }
@@ -94,7 +93,7 @@ struct GatewayStatusPanel: View {
             }
             if case .failed(let reason) = model.modelStatus {
                 Text(reason).foregroundStyle(.dangerInk)
-                Text("Try again by sending a message. If it keeps failing, delete the model and download it again.").font(.callout).foregroundStyle(.hintInk)
+                Text("Try again by sending a message. If it keeps failing, check the model file or choose another installed model.").font(.callout).foregroundStyle(.hintInk)
             }
             Text("Agents reach the model through ShadowCode's private gateway on this Mac only (127.0.0.1), each with its own key kept in your Keychain. The model loads when an agent needs it and unloads after \(model.modelLimits.idleMinutes) quiet minutes.")
                 .font(.callout).foregroundStyle(.hintInk)
@@ -109,7 +108,7 @@ struct CatalogRow: View {
     let entry: CatalogModel
     let installed: InstalledModel?
     let requestDownload: () -> Void
-    @State private var confirmDelete = false
+    @State private var deleting: ModelDeletion?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -122,8 +121,11 @@ struct CatalogRow: View {
                 FitLabel(entry: entry)
             }
             Text(entry.summary)
+            if !entry.downloadable && installed == nil {
+                Text("Local file only · \(entry.fileName)").font(.callout).textSelection(.enabled)
+            }
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 4) {
-                GridRow { Text("Download").foregroundStyle(.secondary); Text(ByteCountFormatter.string(fromByteCount: entry.sizeBytes, countStyle: .file)) }
+                GridRow { Text(entry.downloadable ? "Download" : "File size").foregroundStyle(.secondary); Text(ByteCountFormatter.string(fromByteCount: entry.sizeBytes, countStyle: .file)) }
                 GridRow { Text("Memory while loaded").foregroundStyle(.secondary); Text("about \(ByteCountFormatter.string(fromByteCount: entry.estimatedMemoryBytes, countStyle: .memory)) with \(entry.contextLength / 1024)K context") }
                 GridRow { Text("License").foregroundStyle(.secondary); Link(entry.license, destination: entry.licenseURL).foregroundStyle(.linkInk) }
                 GridRow { Text("Source").foregroundStyle(.secondary); Link(entry.pageURL.host() ?? "", destination: entry.pageURL).foregroundStyle(.linkInk) }
@@ -140,14 +142,18 @@ struct CatalogRow: View {
                         Button("Use for Agents") { model.selectModel(installed.id) }
                     }
                     Spacer()
-                    Button("Delete…", role: .destructive) { confirmDelete = true }
+                    Button("Delete…", role: .destructive) {
+                        model.perform { deleting = try await model.coordinator.prepareModelDeletion(installed) }
+                    }
                 } else if model.canCancelDownload(entry) {
                     Spacer()
                     Button("Cancel Download") { model.cancelDownload(entry) }
                 } else if case .verifying = model.downloads[entry.id]?.phase {
                     EmptyView()
                 } else {
-                    Button("Download…", action: requestDownload).buttonStyle(.borderedProminent)
+                    if entry.downloadable {
+                        Button("Download…", action: requestDownload).buttonStyle(.borderedProminent)
+                    }
                     Button("Use a File on This Mac…") { model.importModel(entry) }
                     Spacer()
                 }
@@ -155,13 +161,17 @@ struct CatalogRow: View {
         }
         .padding(14)
         .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .confirmationDialog("Delete \(entry.name)?", isPresented: $confirmDelete) {
-            Button("Delete", role: .destructive) { if let installed { model.deleteModel(installed) } }
-        } message: {
-            if let source = model.coordinator.importedModelSource(entry.fileName) {
+        .confirmationDialog("Delete \(deleting?.model.name ?? entry.name)?",
+                            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                            presenting: deleting) { deletion in
+            Button("Delete", role: .destructive) { model.deleteModel(deletion) }
+        } message: { deletion in
+            if let source = deletion.source {
                 Text("ShadowCode stops using the file at \(source.path). The file itself stays where it is. Agents that use this model stop working until a model is installed again.")
+            } else if deletion.missing {
+                Text("The file is already missing. ShadowCode removes this model from the installed list.")
             } else {
-                Text("The \(ByteCountFormatter.string(fromByteCount: entry.sizeBytes, countStyle: .file)) file is removed from this Mac. Agents that use it stop working until a model is installed again.")
+                Text("The \(ByteCountFormatter.string(fromByteCount: deletion.model.sizeBytes, countStyle: .file)) file is removed from this Mac. Agents that use it stop working until a model is installed again.")
             }
         }
     }

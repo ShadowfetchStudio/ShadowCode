@@ -299,6 +299,8 @@ struct AgentSettings: View {
 }
 
 struct PermissionSettings: View {
+    static let fileEditScope = "ShadowCode refuses file edit requests outside the project folder. Commands and external tools can change files elsewhere."
+
     @Environment(AppModel.self) private var model
     @State private var allowCommands = StoredSetting("agents.allow_commands", default: "0")
     @State private var expiry = StoredSetting("approvals.expiry_minutes", default: "15")
@@ -314,9 +316,9 @@ struct PermissionSettings: View {
                     .font(.caption).foregroundStyle(.hintInk)
                 SettingFailures(settings: [expiry])
             }
-            Section("Always on") {
-                Label("Agents with a local model ask before they edit a file, and you see the change first.", systemImage: "doc.badge.ellipsis")
-                Label("File edits outside the room's project folder are refused.", systemImage: "folder.badge.minus")
+            Section("Requests handled by ShadowCode") {
+                Label("Review proposed file edits before approving them.", systemImage: "doc.badge.ellipsis")
+                Label(Self.fileEditScope, systemImage: "folder.badge.minus")
                 Label("Each approval covers one action. “Always allow” choices from an agent are treated as “allow once”.", systemImage: "1.circle")
                 Label("Agents never get a cloud model behind your back.", systemImage: "icloud.slash")
             }
@@ -382,8 +384,8 @@ struct PrivacySettings: View {
                 }
             } header: { Text("Storage on this Mac") }
             Section("Protection") {
-                Label("Agent gateway keys and API keys are kept in your login Keychain, never in files or logs.", systemImage: "key")
-                Label("Activity and logs have keys and tokens removed before they're written.", systemImage: "eye.slash")
+                Label("ShadowCode stores agent gateway keys and API keys in your login Keychain.", systemImage: "key")
+                Label("ShadowCode filters known key and token formats. Other private details may remain in Activity and logs.", systemImage: "eye.slash")
                 Label("The data folder is readable only by you.", systemImage: "internaldrive")
             }
             Section {
@@ -393,9 +395,9 @@ struct PrivacySettings: View {
                         catch { model.error = UserFacingError(error) }
                     }
                 }
-                Text("You see the whole file before saving it. Keys and tokens are removed and your home folder is shown as ~. Nothing is sent anywhere.")
+                Text("You see the whole file before saving it. Check for private details the filters may have missed. Saving does not send a report.")
                     .font(.caption).foregroundStyle(.hintInk)
-                Text("To report a problem, choose Help › Report a Problem and attach the file yourself. Reports are public, so read it first.")
+                Text("To report a problem, choose Help › Report a Problem. Reports are public. Share only the details needed to reproduce the problem.")
                     .font(.caption).foregroundStyle(.hintInk)
             } header: { Text("Diagnostics") }
         }
@@ -506,14 +508,19 @@ public enum MenuBarSetting {
 struct ShortcutRecorder: View {
     @Environment(AppModel.self) private var model
     @State private var shortcut = QuickChatSettings.shortcut
-    @State private var recording = false
-    @State private var monitor: Any?
+    @State private var capture = ShortcutCapture()
+    private var recording: Bool { capture.recording }
     @State private var outcome: HotKeyCenter.Outcome?
 
     var body: some View {
         LabeledContent("Quick Chat shortcut") {
             HStack {
-                Button(recording ? "Press keys…" : (shortcut?.displayString ?? "Off")) { recording ? stop() : start() }
+                Button(recording ? "Press keys…" : (shortcut?.displayString ?? "Off")) {
+                    if recording { capture.cancel() }
+                    else { start() }
+                }
+                    .background(ShortcutAnchor(capture: capture))
+                    .onDisappear { capture.cancel() }
                     .accessibilityLabel("Quick Chat shortcut")
                     .accessibilityValue(recording ? "Recording" : (shortcut?.displayString ?? "Off"))
                     .accessibilityHint("Press to record a new shortcut")
@@ -525,7 +532,7 @@ struct ShortcutRecorder: View {
                 }
             }
         }
-        if case .unavailable = outcome {
+        if !recording, case .unavailable = outcome {
             Text(Self.problemText(shortcut))
                 .font(.caption).foregroundStyle(.dangerInk)
         } else {
@@ -546,30 +553,85 @@ struct ShortcutRecorder: View {
     }
 
     func start() {
-        recording = true
-        HotKeyCenter.shared.unregister()
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            switch Int(event.keyCode) {
-            case 53: stop() // Escape
-            case 51, 117: save(nil) // Delete
-            default:
-                guard let recorded = GlobalShortcut(event: event) else { return nil }
-                save(recorded)
+        capture.start { result in
+            switch result {
+            case .cancel: outcome = QuickChatSettings.apply(model: model)
+            case .save(let value): save(value)
             }
-            return nil
         }
-    }
-
-    func stop() {
-        recording = false
-        if let monitor { NSEvent.removeMonitor(monitor) }
-        monitor = nil
-        outcome = QuickChatSettings.apply(model: model)
     }
 
     func save(_ value: GlobalShortcut?) {
         QuickChatSettings.shortcut = value
         shortcut = value
-        stop()
+        outcome = QuickChatSettings.apply(model: model)
+    }
+}
+
+/// Read the window containing the actual control, even when activated via accessibility.
+private struct ShortcutAnchor: NSViewRepresentable {
+    let capture: ShortcutCapture
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        capture.anchor = view
+        return view
+    }
+    func updateNSView(_ view: NSView, context: Context) {}
+}
+
+/// The local monitor receives events from every window. Only the owning key window
+/// can record a shortcut, and cancellation restores the saved binding exactly once.
+@MainActor @Observable final class ShortcutCapture: NSObject {
+    enum Result: Equatable { case cancel, save(GlobalShortcut?) }
+
+    @ObservationIgnored weak var anchor: NSView?
+    @ObservationIgnored private weak var owner: NSWindow?
+    @ObservationIgnored private var completion: ((Result) -> Void)?
+    private var monitor: Any?
+    var recording: Bool { monitor != nil }
+
+    func start(allowed: Bool = SystemPresence.isAllowed, completion: @escaping (Result) -> Void) {
+        guard !recording, let window = anchor?.window, window.isKeyWindow else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            self?.handle(event) == true ? nil : event
+        }
+        guard recording else { return }
+        self.completion = completion
+        owner = window
+        if allowed { HotKeyCenter.shared.unregister() }
+        let center = NotificationCenter.default
+        for name in [NSWindow.didResignKeyNotification, NSWindow.willCloseNotification] {
+            center.addObserver(self, selector: #selector(interrupted), name: name, object: window)
+        }
+        center.addObserver(self, selector: #selector(interrupted), name: NSApplication.willResignActiveNotification, object: nil)
+    }
+
+    @objc private func interrupted(_ notification: Notification) { cancel() }
+    func cancel() { finish(.cancel) }
+
+    func handle(_ event: NSEvent) -> Bool {
+        guard recording else { return false }
+        guard let owner, owner.isKeyWindow, anchor?.window === owner, event.window === owner else {
+            cancel()
+            return false
+        }
+        switch event.keyCode {
+        case 53: cancel() // Escape
+        case 51, 117: finish(.save(nil)) // Delete
+        default:
+            if let shortcut = GlobalShortcut(event: event) { finish(.save(shortcut)) }
+        }
+        return true
+    }
+
+    private func finish(_ result: Result) {
+        guard let monitor else { return }
+        NSEvent.removeMonitor(monitor)
+        self.monitor = nil
+        NotificationCenter.default.removeObserver(self)
+        owner = nil
+        let callback = completion
+        completion = nil
+        callback?(result)
     }
 }

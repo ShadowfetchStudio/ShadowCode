@@ -200,6 +200,22 @@ private struct PolicyAdapter: AgentAdapter {
         await c.shutdown()
     }
 
+    @Test func aDepartedParticipantCannotConsumeTheOriginalFailureOnRetry() async throws {
+        let root = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (c, room, agent) = try await fixture(root, PolicyAdapter())
+        let item = TaskRecord(workspaceID: room.workspaceID, roomID: room.id, ownerAgentID: agent.id,
+                              correlationID: newID(), objective: "Retry me", state: .failed)
+        try await c.store.createTask(item, message: nil)
+        try await c.setParticipant(false, agentID: agent.id, roomID: room.id)
+        await #expect { _ = try await c.retry(taskID: item.id) } throws: {
+            $0.localizedDescription.contains("no longer in this room")
+        }
+        #expect(try await c.store.task(item.id)?.needsAttention == true)
+        #expect(try await c.tasks(roomID: room.id).map(\.id) == [item.id])
+        await c.shutdown()
+    }
+
     @Test func rejectionOfARetryKeepsTheOriginalInTheInbox() async throws {
         let root = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -288,10 +304,16 @@ private struct PolicyAdapter: AgentAdapter {
         let opened = try await eventually { await adapter.trace.sessions.count == 1 }
         try #require(opened)
         let session = try #require(await adapter.trace.sessions.first)
-        await c.shutdown()
+        // Quit now drains a launch before returning the library. Hold the
+        // opener until it reaches that wait, then allow the late reply.
+        let quit = Task { await c.shutdown() }
+        let draining = try? await eventually { await c.isDrainingSessions }
+        let stillOpening = await session.isAlive
         await adapter.trace.resume()
-        let closed = try await eventually(.seconds(2)) { await !session.isAlive }
-        #expect(closed)
+        await quit.value
+        #expect(draining == true)
+        #expect(stillOpening)
+        #expect(await !session.isAlive)
         #expect(await session.prompts == 0)
         await session.close()
     }

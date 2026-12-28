@@ -35,6 +35,8 @@ public enum MissionFilter: String, CaseIterable, Identifiable {
 @MainActor @Observable
 public final class BridgeModel {
     public var snapshot = BridgeSnapshot()
+    private(set) var disconnecting = false
+    private(set) var disconnectResult: BridgeCleanup?
     public var showConnect = false
     public var step: ConnectStep = .address
     public var address = ""
@@ -52,15 +54,16 @@ public final class BridgeModel {
     private let store: Store
     private var listener: Task<Void, Never>?
     private var signIn: Task<Void, Never>?
+    private var detailTask: Task<Void, Never>?
     /// Called once the connect sheet finishes (the app selects Mission Control).
     public var onConnected: (() -> Void)?
     /// Tells VoiceOver how a step ended (the app's announcer).
     @ObservationIgnored var announce: (String) -> Void = { _ in }
     /// Opens T3 Code's sign-in page. Tests replace it so no real browser opens.
     public var openURL: (URL) -> Void = { url in
-        // Screenshot runs set this so no browser opens; the page address is shown instead.
+        // The sign-in URL contains private authorization parameters.
         guard ProcessInfo.processInfo.environment["SHADOWCODE_NO_BROWSER"] == nil else {
-            FileHandle.standardError.write(Data("ShadowBridge: browser disabled; sign-in page \(url.absoluteString)\n".utf8))
+            FileHandle.standardError.write(Data("ShadowBridge: browser disabled\n".utf8))
             return
         }
         NSWorkspace.shared.open(url)
@@ -80,10 +83,18 @@ public final class BridgeModel {
     }
 
     func apply(_ new: BridgeSnapshot) {
-        let changedThread = new.threads.first { $0.id == selectedThreadID } != snapshot.threads.first { $0.id == selectedThreadID }
+        let previous = selectedThread
+        let sessionChanged = snapshot.connection?.connectedAt != new.connection?.connectedAt
         snapshot = new
-        if let id = selectedThreadID, changedThread, new.threads.contains(where: { $0.id == id }) { loadDetail(id) }
-        if new.connection == nil { selectedThreadID = nil; detail = nil }
+        if new.connection != nil { disconnectResult = nil }
+        if let pending = new.pendingCleanup { disconnectResult = pending }
+        guard let id = selectedThreadID else { return }
+        guard !sessionChanged, let current = selectedThread,
+              new.connection?.projectScope.contains(current.projectID) == true else {
+            select(nil)
+            return
+        }
+        if current != previous { loadDetail(id) }
     }
 
     public var isConnected: Bool { snapshot.isConnected }
@@ -116,7 +127,7 @@ public final class BridgeModel {
     // MARK: Connect sheet
 
     public func openConnect() {
-        step = snapshot.connection?.scopeChosen == false && snapshot.link != .expired ? .chooseProjects : .address
+        step = snapshot.link == .choosingProjects ? .chooseProjects : .address
         if let url = snapshot.connection?.mcpURL { address = url.absoluteString }
         chosenProjects = Set(snapshot.connection?.projectScope ?? [])
         error = nil
@@ -137,15 +148,18 @@ public final class BridgeModel {
         signIn = Task {
             do {
                 let url = try await bridge.beginSignIn(address: address)
+                try Task.checkCancellation()
                 step = .waitingForApproval(url)
                 openInBrowser(url)
                 let check = try await bridge.finishSignIn()
+                try Task.checkCancellation()
                 step = .result(check)
                 announce(BridgeText.result(check))
-                chosenProjects = Set(snapshot.connection?.projectScope ?? [])
+                chosenProjects.removeAll()
             } catch is CancellationError {
-                step = .address
+                if !Task.isCancelled { step = .address }
             } catch {
+                guard !Task.isCancelled else { return }
                 let failure = UserFacingError(error)
                 self.error = failure
                 step = .address
@@ -184,8 +198,28 @@ public final class BridgeModel {
         }
     }
 
+    func reloadSavedConnection() {
+        Task { await bridge.start() }
+    }
+
+    func retryPreviousCleanup() {
+        Task {
+            await bridge.retryPreviousCleanup()
+            let current = await bridge.current()
+            guard let connection = current.connection else { return }
+            announce(connection.needsPreviousCleanup ? BridgeText.previousCleanup : "Previous sign-in cleanup complete.")
+        }
+    }
+
     public func disconnect() {
-        Task { await bridge.disconnect() }
+        guard !disconnecting else { return }
+        disconnecting = true
+        Task {
+            defer { disconnecting = false }
+            guard let result = await bridge.disconnect() else { return }
+            disconnectResult = result
+            announce(result.message)
+        }
     }
 
     public func refresh() {
@@ -199,6 +233,9 @@ public final class BridgeModel {
     // MARK: Detail
 
     public func select(_ id: String?) {
+        detailTask?.cancel()
+        detailTask = nil
+        detailLoading = false
         selectedThreadID = id
         detail = nil
         detailError = nil
@@ -207,17 +244,18 @@ public final class BridgeModel {
     }
 
     func loadDetail(_ id: String) {
+        detailTask?.cancel()
         detailLoading = true
-        Task {
+        detailTask = Task {
             do {
                 let loaded = try await bridge.threadDetail(id)
-                let events = (try? await store.bridgeEvents(threadID: id, limit: 30)) ?? []
-                guard selectedThreadID == id else { return }
+                let events = (try? await store.bridgeEvents(threadID: id, projectID: loaded.thread.projectID, limit: 30)) ?? []
+                guard selectedThreadID == id, selectedThread?.projectID == loaded.thread.projectID, !Task.isCancelled else { return }
                 detail = loaded
                 threadEvents = events
                 detailError = nil
             } catch {
-                guard selectedThreadID == id else { return }
+                guard selectedThreadID == id, !Task.isCancelled else { return }
                 detailError = error.localizedDescription
             }
             detailLoading = false
@@ -245,6 +283,10 @@ public final class BridgeModel {
 
 /// Plain-language descriptions for the views (kept here so they can be tested).
 public enum BridgeText {
+    static let previousCleanup = "Local cleanup for a previous sign-in is incomplete. Check Keychain access and local storage, then retry. This keeps your current connection."
+    static let signInStorage = "Your sign-in is saved in Keychain. T3 Code sets when it expires, and you can revoke it there at any time."
+    static let reconnect = "Reconnect to see threads in Mission Control. T3 Code sets when sign-ins expire and can revoke access earlier."
+
     /// The connection test's result as VoiceOver says it: the step that failed, not only that one did.
     static func result(_ check: BridgeCheck) -> String {
         guard !check.passed else { return "Connection test passed." }
@@ -254,6 +296,7 @@ public enum BridgeText {
 
     public static func status(_ snapshot: BridgeSnapshot, now: Date = .now) -> String {
         guard let connection = snapshot.connection else { return "Not connected" }
+        if connection.expiresAt <= now { return "Sign-in ended · reconnect to continue" }
         let server = "\(connection.serverName) \(connection.serverVersion) at \(connection.host)"
         switch snapshot.link {
         case .live: return "Live · \(server)"
@@ -262,6 +305,7 @@ public enum BridgeText {
             let seconds = max(0, Int(retryAt.timeIntervalSince(now).rounded()))
             return "Can't reach T3 Code · trying again in \(seconds) s"
         case .expired: return "Sign-in ended · reconnect to continue"
+        case .keychainUnavailable: return snapshot.link.label
         case .choosingProjects: return "Connected · choose projects to share"
         case .connecting: return "Connecting to \(server)…"
         case .notConnected: return "Not connected"
@@ -271,7 +315,7 @@ public enum BridgeText {
     public static func expiry(_ connection: BridgeConnection, now: Date = .now) -> String {
         let days = Int((connection.expiresAt.timeIntervalSince(now) / 86_400).rounded(.down))
         if connection.expiresAt <= now { return "Sign-in ended" }
-        if days < 1 { return "Sign-in ends today" }
+        if days < 1 { return "Sign-in ends \(connection.expiresAt.formatted(date: .abbreviated, time: .shortened))" }
         return "Sign-in ends in \(days) day\(days == 1 ? "" : "s") (\(connection.expiresAt.formatted(date: .abbreviated, time: .omitted)))"
     }
 

@@ -7,6 +7,12 @@ struct GrokBotSetupView: View {
     @Environment(\.dismiss) private var dismiss
     @Bindable var setup: GrokBotSetupModel
 
+    private var testNotice: String {
+        isFailed
+            ? "The previous run may still finish. Testing again sends another remote request to your Grok Bot routine and may count toward your plan."
+            : "Each test sends a remote request to your Grok Bot routine and may count toward your plan."
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
@@ -59,16 +65,26 @@ struct GrokBotSetupView: View {
                 .padding(24)
             }
             Divider()
-            HStack {
+            HStack(spacing: 16) {
                 Button(isConnected ? "Done" : "Cancel") { close() }
                     .keyboardShortcut(.cancelAction)
-                Spacer()
+                if !isConnected && setup.state != .testing {
+                    Text(testNotice)
+                        .font(.callout)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .layoutPriority(-1)
+                } else {
+                    Spacer()
+                }
                 if setup.state == .testing {
                     Button("Stop Waiting") { setup.stopTest() }
                 } else if !isConnected {
                     Button(isFailed ? "Test Again" : "Test Connection") { setup.startTest() }
                         .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
                         .disabled(!setup.canTest || !setup.appInstalled)
+                        .help(testNotice)
+                        .accessibilityHint(testNotice)
                 }
             }
             .padding(.horizontal, 24).padding(.vertical, 12)

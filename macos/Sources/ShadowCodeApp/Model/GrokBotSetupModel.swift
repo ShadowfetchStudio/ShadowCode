@@ -24,14 +24,18 @@ public final class GrokBotSetupModel {
     public private(set) var state = State.editing
     public private(set) var appInstalled = true
     private var test: Task<Void, Never>?
+    private var retired = false
+    @ObservationIgnored var reloadAgents: @MainActor () async throws -> Void
 
     init(app: AppModel, onConnected: @escaping (String) -> Void = { _ in }) {
         self.app = app
         self.onConnected = onConnected
+        self.reloadAgents = app.reloadAgents
     }
 
     public var canTest: Bool {
-        state != .testing && !webhook.trimmingCharacters(in: .whitespaces).isEmpty && !key.trimmingCharacters(in: .whitespaces).isEmpty
+        if case .connected = state { return false }
+        return !retired && state != .testing && !webhook.trimmingCharacters(in: .whitespaces).isEmpty && !key.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
     public func refresh() async {
@@ -51,7 +55,12 @@ public final class GrokBotSetupModel {
     public func startTest() {
         guard canTest else { return }
         state = .testing
-        test = Task { await runTest() }
+        test = Task {
+            await runTest()
+            if Task.isCancelled, !retired, state == .testing {
+                finish(.failed("Stopped waiting. Grok Bot may still finish that run in its own app. Test again when you're ready."))
+            }
+        }
     }
 
     /// How a test ended: shown on the sheet and spoken once.
@@ -65,6 +74,7 @@ public final class GrokBotSetupModel {
     }
 
     func runTest() async {
+        guard !retired, !Task.isCancelled else { return }
         let coordinator = app.coordinator
         do {
             try await coordinator.saveGrokBotRoutine(agentID: agentID, webhook: webhook, key: key)
@@ -73,6 +83,7 @@ public final class GrokBotSetupModel {
             finish(.failed(error.localizedDescription))
             return
         }
+        guard !Task.isCancelled else { return }
         let detection = await coordinator.detect(.grokBot)
         guard !Task.isCancelled else { return }
         guard let executable = detection.executable else {
@@ -85,30 +96,50 @@ public final class GrokBotSetupModel {
             finish(.failed(check.summary))
             return
         }
+        let record: AgentRecord
         do {
-            let record = try await coordinator.connect(kind: .grokBot, name: "Grok Bot", executable: executable, modelID: nil,
-                                                       agentID: agentID, check: check)
-            try await app.reloadAgents()
-            key = ""  // Kept only in the Keychain from here on.
-            finish(.connected("Grok Bot ran your routine and its result came back to this Mac."))
-            onConnected(record.id)
+            record = try await coordinator.connect(kind: .grokBot, name: "Grok Bot", executable: executable, modelID: nil,
+                                                   agentID: agentID, check: check)
         } catch {
             guard !Task.isCancelled else { return }
             finish(.failed(error.localizedDescription))
+            return
         }
+        // An accepted connection survives Stop Waiting and a failed display refresh.
+        key = ""
+        var detail = "Grok Bot ran your routine and its result came back to this Mac."
+        do {
+            try await reloadAgents()
+        } catch {
+            if !app.agents.contains(where: { $0.id == record.id }) { app.agents.append(record) }
+            if app.agentDirectory[record.id] == nil { app.agentDirectory[record.id] = record }
+            detail = "Grok Bot was saved. The agent list couldn’t refresh. Reopen Agents to check it."
+        }
+        if retired { state = .connected(detail) } else { finish(.connected(detail)) }
+        onConnected(record.id)
     }
 
     /// Stops waiting for the test result. Grok Bot may still finish the run in its own app.
     public func stopTest() {
+        // Keep the attempt reserved until connect returns its actual outcome.
         test?.cancel()
-        test = nil
-        finish(.failed("Stopped waiting. Grok Bot may still finish that run in its own app; test again when you're ready."))
+    }
+
+    func retire() {
+        retired = true
+        test?.cancel()
+        key = ""
+        webhook = ""
     }
 
     /// Closing without a connection forgets the pasted address and key.
     public func discardIfUnconnected() async {
-        test?.cancel()
+        retire()
+        await test?.value
+        test = nil
         if case .connected = state { return }
-        await app.coordinator.discardGrokBotRoutine(agentID: agentID)
+        if let warning = await app.coordinator.discardGrokBotRoutine(agentID: agentID) {
+            app.error = UserFacingError(message: warning, nextStep: "Check Agents for unfinished local cleanup.")
+        }
     }
 }

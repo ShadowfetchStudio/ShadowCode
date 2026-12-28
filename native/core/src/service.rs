@@ -228,6 +228,9 @@ impl Service {
     }
     /// This view answers a paired remote device.
     pub(crate) fn for_remote_device(mut self) -> Self {
+        // A desktop snapshot may contain filtered log lines. Keep each
+        // remote view's preview and download together and separate from it.
+        self.diagnostic_exports = Arc::default();
         self.remote_device = true;
         self
     }

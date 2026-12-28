@@ -148,7 +148,7 @@ const RULES: Rule[] = [
     match: /ShadowCode hit an internal error/i,
     title: "ShadowCode hit a problem",
     plain:
-      "Something went wrong inside ShadowCode, not with your project. Your files and this conversation were kept. Try again. If it keeps happening, Save diagnostics… in Settings › Advanced › Health helps us fix it.",
+      "Something went wrong inside ShadowCode, not with your project. Your files and this conversation were kept. Try again. If it keeps happening, choose Preview diagnostics export before using Save diagnostics… in Settings › Advanced › Health. Share only a reviewed excerpt if needed.",
     steps: ["retry"],
   },
 ];

@@ -234,12 +234,21 @@ import Testing
     @Test func racingUnlockedWritersNeverLoseBytesSilently() throws {
         try folder { dir in
             let shared = RaceLog()
-            let deadline = ContinuousClock.now + .milliseconds(1_500)
+            // Keep the original 1.5 s race. On a busy volume, keep both
+            // writers contending until the workload is covered or time runs out.
+            let start = ContinuousClock.now
+            let sample = start + .milliseconds(1_500)
+            let deadline = start + .seconds(15)
             let writers = DispatchGroup()
             for mode in 0..<2 {
                 DispatchQueue.global().async(group: writers) {
                     var count = 0
-                    while ContinuousClock.now < deadline && count < 4_000 {
+                    while ContinuousClock.now < deadline && count < 4_000 && !shared.finished {
+                        // Do not exhaust a writer's budget during a single slow flush.
+                        if count >= 100 * (shared.attempts + 1) {
+                            usleep(1_000)
+                            continue
+                        }
                         count += 1
                         let token = "w\(mode)-\(count)"
                         if mode == 0 {
@@ -247,19 +256,20 @@ import Testing
                             guard fd >= 0 else { continue }
                             let bytes = Array(token.utf8)
                             _ = ftruncate(fd, 0)
-                            _ = pwrite(fd, bytes, bytes.count, 0)
+                            if pwrite(fd, bytes, bytes.count, 0) == bytes.count { shared.didWrite(mode) }
                             shared.wrote(token, at: ContinuousClock.now)
                             close(fd)
                         } else {
                             let temp = dir.root.appendingPathComponent("editor-\(count)")
                             guard (try? Data(token.utf8).write(to: temp)) != nil else { continue }
                             shared.wrote(token, at: ContinuousClock.now)
-                            _ = rename(temp.path, dir.file.path)
+                            if rename(temp.path, dir.file.path) == 0 { shared.didWrite(mode) }
                         }
                     }
                 }
             }
             var calls = 0
+            var initialCalls = 0
             var saved = 0
             var messages: [String] = []
             var displaced: [(fd: Int32, expected: Data, released: ContinuousClock.Instant)] = []
@@ -287,9 +297,17 @@ import Testing
                     messages.append("\(error)")
                 }
                 if held >= 0 { close(held) }
+                if ContinuousClock.now <= sample { initialCalls = calls }
+                shared.progress(calls)
                 if displaced.count > 120 { break }
+                if ContinuousClock.now >= sample && calls >= 64 && !displaced.isEmpty && shared.bothWrote { break }
             }
+            shared.finish()
             writers.wait()
+            let elapsed = start.duration(to: .now)
+            #expect(shared.bothWrote, "Both editors must change the file.")
+            #expect(!displaced.isEmpty, "A successful save must be audited.")
+            print("race elapsed \(elapsed), attempts at 1.5 seconds or earlier: \(initialCalls)")
             let kept = Set(dir.extras.filter { !$0.hasPrefix("editor-") }.compactMap {
                 try? Data(contentsOf: dir.root.appendingPathComponent($0))
             })
@@ -319,6 +337,15 @@ import Testing
 private final class RaceLog: @unchecked Sendable {
     private let lock = NSLock()
     private var times: [String: ContinuousClock.Instant] = [:]
+    private var completed = 0
+    private var stopped = false
+    private var modes: Set<Int> = []
+    var attempts: Int { lock.withLock { completed } }
+    var finished: Bool { lock.withLock { stopped } }
+    var bothWrote: Bool { lock.withLock { modes.count == 2 } }
+    func progress(_ count: Int) { lock.withLock { completed = count } }
+    func finish() { lock.withLock { stopped = true } }
+    func didWrite(_ mode: Int) { _ = lock.withLock { modes.insert(mode) } }
     func wrote(_ token: String, at time: ContinuousClock.Instant) { lock.withLock { times[token] = time } }
     func time(_ token: String) -> ContinuousClock.Instant? { lock.withLock { times[token] } }
 }

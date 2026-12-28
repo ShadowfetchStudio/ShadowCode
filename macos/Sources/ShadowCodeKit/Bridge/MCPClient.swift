@@ -187,14 +187,15 @@ public final class MCPClient: Sendable {
         let data: Data, response: URLResponse
         do { (data, response) = try await session.data(for: request) } catch { throw Self.network(error) }
         let http = try Self.check(response)
-        if let sid = http.value(forHTTPHeaderField: "Mcp-Session-Id") { state.lock.withLock { state.legacySessionID = sid } }
         let type = http.value(forHTTPHeaderField: "Content-Type") ?? ""
-        let message: JSONValue
+        let messages: [JSONValue]
         if type.contains("text/event-stream") {
-            guard let found = Self.sseMessages(data).first(where: { $0["id"].int == id }) else { throw MCPError.malformed("no reply in stream") }
-            message = found
+            messages = Self.sseMessages(data)
         } else {
-            do { message = try JSONValue.decode(data) } catch { throw MCPError.malformed("invalid JSON") }
+            do { messages = [try JSONValue.decode(data)] } catch { throw MCPError.malformed("invalid JSON") }
+        }
+        guard let message = messages.first(where: { $0["id"] == .number(Double(id)) }) else {
+            throw MCPError.malformed("no matching reply ID")
         }
         if message["error"] != .null {
             let code = message["error"]["code"].int ?? 0
@@ -202,7 +203,9 @@ public final class MCPClient: Sendable {
             if code == -32001 || text.localizedCaseInsensitiveContains("access revoked") { throw MCPError.unauthorized }
             throw MCPError.rpc(code: code, message: text)
         }
-        return message["result"]
+        guard let result = message.object?["result"] else { throw MCPError.malformed("missing result") }
+        if let sid = http.value(forHTTPHeaderField: "Mcp-Session-Id") { state.lock.withLock { state.legacySessionID = sid } }
+        return result
     }
 
     static func sseMessages(_ data: Data) -> [JSONValue] {

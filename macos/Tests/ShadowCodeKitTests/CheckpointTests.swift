@@ -148,6 +148,43 @@ import Testing
         #expect(released == nil)
     }
 
+    @Test func partialCopyRestartsOnlyAfterThePinnedSnapshotEnds() async throws {
+        let store = try Store(url: temporaryDirectory().appendingPathComponent("snapshot.sqlite"))
+        _ = await store.controlIdleCheckpoint()
+        try await store.setSetting("seed", "1")
+        let reader = try SQLiteConnection(path: store.url.path, readOnly: true)
+        try reader.execute("BEGIN")
+        let seed = try reader.query("SELECT value FROM settings WHERE key = 'seed'")
+        try #require(seed.first?.string("value") == "1")
+        try await burst(store, commits: 500, tag: "snapshot")
+        try await Task.sleep(for: Store.checkpointDelay)
+        let first = ContinuousClock.now
+        let pinned = await store.checkpointIfIdle()
+        let partial = await store.walState()
+        let release = ContinuousClock.now
+        try reader.execute("COMMIT")
+        let resumed = await store.checkpointIfIdle()
+        let final = await store.walState()
+        print("WAL-RETRY pinned=\(first.duration(to: release)) released=\(release.duration(to: .now)) pages=\(partial.pages)->\(final.pages)")
+        #expect(pinned == .blocked)
+        #expect(partial.checkpoints == 1)
+        #expect(partial.pages >= SQLiteConnection.walSoftLimit)
+        #expect(resumed == .done)
+        #expect(final.pages == 0)
+        #expect(final.checkpoints == partial.checkpoints + 1)
+        try await store.setSetting("after", "1")
+        #expect(walBytes(store) <= 4 * 1_048_576 + 64 * 1_024)
+        let fresh = try SQLiteConnection(path: store.url.path, readOnly: true)
+        let last = try fresh.query("SELECT value FROM settings WHERE key = 'burst.snapshot.49'")
+        #expect(last.first?.string("value")?.hasSuffix("499") == true)
+    }
+
+    @Test func checkpointRetriesCountWorkerTimeAndKeepAnIdleGap() {
+        #expect(IdleCheckpointer.retryDelay(.milliseconds(500), spent: .zero) == .milliseconds(500))
+        #expect(IdleCheckpointer.retryDelay(.seconds(2), spent: .milliseconds(800)) == .milliseconds(1200))
+        #expect(IdleCheckpointer.retryDelay(.seconds(4), spent: .seconds(7)) == .milliseconds(500))
+    }
+
     /// Fails on build 926: when a concurrent reader pins a WAL snapshot during the idle
     /// checkpoint, `checkpointIfIdle()` returned `true` anyway and exited the checkpointer,
     /// leaving the WAL uncheckpointed even after the reader closed.

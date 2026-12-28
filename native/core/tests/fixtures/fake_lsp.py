@@ -8,6 +8,7 @@ line that mentions it. Flags:
 
   --crash-on-open    exit(3) as soon as a document is opened
   --delay-ms N       wait N ms before publishing diagnostics
+  --defer-open       hold didOpen diagnostics until a test/publish notification
   --log PATH         append each received method name to PATH
   --stop-reading     stop reading input after initialization (a hung server)
 """
@@ -117,7 +118,10 @@ while True:
             sys.exit(3)
         doc = params["textDocument"]
         docs[doc["uri"]] = (doc["text"], doc["version"])
-        publish(doc["uri"])
+        if "--defer-open" not in ARGS:
+            publish(doc["uri"])
+    elif method == "test/publish" and "--defer-open" in ARGS:
+        publish(params["uri"])
     elif method == "textDocument/didChange":
         doc = params["textDocument"]
         docs[doc["uri"]] = (params["contentChanges"][-1]["text"], doc["version"])

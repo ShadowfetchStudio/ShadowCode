@@ -42,6 +42,18 @@ import Testing
         }
         let room = try await ScriptedRoom([adapter])
         let c = room.coordinator
+        // This matrix needs an open card when the one-second clock fires.
+        // On a busy disk the card itself can take longer to persist. Arm the
+        // real one-second wait at that boundary. The independent deadline
+        // budget test still starts its clock at production dispatch.
+        let (ready, signal) = AsyncStream.makeStream(of: Void.self)
+        defer { signal.finish() }
+        if item.cause == .time && item.card {
+            await c.setWaitForWorkLimit { duration in
+                for await _ in ready { break }
+                try await Task.sleep(for: duration)
+            }
+        }
         let budget = Budget(maxTurns: item.cause == .turns ? 2 : 50, maxTokens: item.cause == .tokens ? 1_000 : 1_000_000,
                             deadlineSeconds: item.cause == .time ? 1 : 600)
         let task = try await room.send("Work", budget: budget)
@@ -53,6 +65,7 @@ import Testing
             _ = try await eventually { await adapter.agent.prompts.count == 1 }
         }
         if item.writesFail { try await c.store.setWritesFail(true) }
+        signal.finish()
         if item.cause == .stop { try await c.stop(taskID: task.id) }
         if item.writesFail {
             try await Task.sleep(for: .seconds(2))

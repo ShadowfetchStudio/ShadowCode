@@ -1,3 +1,43 @@
+# ShadowCode · Phase 1 · 27 December 2026
+
+ShadowCode is a free open-source project workspace for people who want multiple independent coding agents working together. Customers choose a workspace and agents, assign work in shared rooms, review actions and changes, recover interrupted work and retain local project history. Check assistance and permission boundaries, especially when a customer switches rooms or closes the app.
+
+The candidate is `6f5e79574318a3016e974d0062c5f4f386e1cabd`, tree `21c144efad2afe4100d4a57bb20b1e825ee00589`, 1,776 tracked files on a clean continuation of ccebf5fe. The existing 22 reports and two SC-142 records are preserved. No existing user modifications were found in the tested worktree. This local evidence branch starts at the same recoverable commit. The test-only archive SHA-256 is `f4335dc09d1c5c49c0e4ac93eb1c157fe46fa42969605ef7d5f54b3631f251ec`. Its 38 files including three Mach-O executables matched after unpacking. Review notes are outside the bundle.
+
+| Scope | Inventory and responsibility |
+| --- | --- |
+| macos · 340 paths | Apple silicon, macOS 15+, strict Swift 6 with warnings as errors, SwiftUI and AppKit, Kit, app, watchdog, development artwork tool. Coordinator handles routing, approvals and lifecycle. SQLite stores rooms, turns, tasks, events and drafts. Local llama.cpp and agent adapters, bridge, tool services, process control and security are separate boundaries. |
+| native · 423, ui · 460, src-tauri · 12 | 2.3.1 portable Rust 2021 workspace with minimum Rust 1.95, Tauri, React and TypeScript. Linux and Windows, legacy Mac support. CLI, IPC and service paths are separate from the native Mac build. |
+| Other tracked content | 123 vendor, 99 scripts, 99 docs, 62 learning, 40 licenses, 31 assets, 24 packaging and 24 review paths. Across the tree, 478 Rust, 268 Swift, 227 TypeScript and 199 TSX files. Scope counts are inventory, not inspection claims. |
+
+**Reproduction.** The private campaign in sibling board97 owns the serial test slot. Run its supervised catalog with the verified Scratch image. Mac commands include swift test --no-parallel, scripts/shipped-style-tests.sh and scripts/build-app.sh --test. The portable workflow builds the offline UI before formatting, linting, desktop and workspace tests. The freeze, discovery and archive are scq07, scq07d and scq07r. See [matrix](14-TEST-MATRIX.md). Preserve isolated homes and all prior failures.
+
+**Acceptance fixed before corrections.** Apply board97/RUBRIC.md, SHA-256 17a80d9ec6c8e209dc225c947ebc209cd474c72684c28217f5ed841c8d92ee64. Enterprise v1 requires all ten domains at least 95, weighted at least 97 and chair at least 97. The existing certification requirement additionally holds the GitHub push until every role reaches 97. Open confirmed P0 through P2, a veto, failed mandatory tests or missing required evidence block approval regardless of score. Verification coverage is separate. No credit for unobserved behavior. Record each unresolved user path and external constraint.
+
+---
+
+# ShadowCode · 25 December 2026 · source and scope
+
+The last documented Crucible run is [R31](../.ai-learning/CRUCIBLE_R31.md), 90/100 conditional under the separate release rubric. Main and the published build 1249 agree. [GitHub Actions](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/51773108715) completed with six passes and three skips. UI, packaging scripts and the four Mac jobs succeeded. The earlier SC-142 experiment and paused remaining-14 commit f4e4d4d1 predate this main. The old draft notes remain untouched.
+
+The published archive `ShadowCode-3.0.2-1249.zip` matched both the posted SHA-256 and GitHub asset digest `8578f02f9c2b029f146c5db410f02eb8d46c273dc7b4cdf00ef99c98a4ed2461`. Deep strict code-signature verification passed for team MJ53Q33F9P. These checks identify the downloaded original only. The candidate is local. No update, installation over a user copy, external submission or publication took place.
+
+## Review of 25 December 2026
+
+Both the checked-out main branch and GitHub resolved to [2b883589](https://github.com/ShadowfetchStudio/ShadowCode/commit/2b883589769cab1c46d787f6d024c1c3344071a3). [Latest CI](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/51773108715) and [release](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.2-1249) checked separately. Published v3.0.2-1249 at 2b883589. Local inspection on macOS 27.3.1 arm64 with Swift 6.4. Package minimum macOS 15. Fresh git worktree review/board-dec25. Original main was clean. No changes to older worktrees including the paused ShadowCode notes. No open GitHub PRs when checked.
+
+Mac workspaces and multi-agent rooms, approvals, files, local inference, remote providers, bridge, history, search, exports and recovery. Swift 6 AppKit/SwiftUI, SQLite, llama.cpp and watchdog. Legacy 2.x Rust, Tauri and React for Linux and Windows are separate distribution targets.
+
+**Inventory** of 1741 tracked paths at baseline. Top-level counts include ui 460, native 423, macos 308, vendor 123, docs 99, scripts 99, .ai-learning 59, licenses 40, assets 31, Shadowfetch-Review 24, packaging 24, src-tauri 12. Main file types include .rs 478, .swift 242, .ts 227, .tsx 199, .md 180, .mjs 80, .json 52, other 45, .png 45, .sh 32, .py 23, .css 19. Counts cover the tree. Individual review coverage appears in reports 02–12.
+
+**Reproduction.** From macos run swift test --no-parallel, scripts/shipped-style-tests.sh, scripts/shots.sh and scripts/build-app.sh --test. Test homes only. CI also exercises the UI and packaging scripts. Environment and execution counts in 14 and 16. Workspace home, temp, data and caches under scratch/board25/sc. No user accounts, real secrets, external broadcasts, installations or publishing.
+
+**Acceptance criteria set at discovery.** Follow Board v1.0. All ten domains at least 95, weighted score at least 97, chair at least 97. No P0–P2 left. All builds, tests, workflow, accessibility, privacy and performance gates require evidence for this candidate. Preserve the prior register and keep unverified changes open. Require bounded bridge requests, safe interrupted migrations with retained backups, scripted room recovery, both Mac control styles, and no send over 50 ms on the agreed long-history fixture.
+
+---
+
+## Earlier board record
+
 # Project overview · ShadowCode for Mac
 
 Review Board baseline: commit 92eb5ffc. Branch `review/board-1`. Started 22 December 2026.

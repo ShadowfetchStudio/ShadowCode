@@ -269,11 +269,14 @@ def run_prompt(rid, sid, full_text):
                 stop = "cancelled"; break
             time.sleep(0.02)
     elif "HANG" in text:
-        for i in range(600):
+        # The room probe can enqueue 230 sends between two ordinary chunks.
+        # Keep the same 30-second budget and cancellation behavior.
+        fast = os.environ.get("FAKE_ACP_ROOM_STREAM") == "1"
+        for i in range(7500 if fast else 600):
             if cancelled.is_set():
                 stop = "cancelled"; break
             chunk(sid, ".")
-            time.sleep(0.05)
+            time.sleep(0.004 if fast else 0.05)
     elif "RESTATE" in text:
         def grouped(text, mid):
             update(sid, {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": text}, "messageId": mid})

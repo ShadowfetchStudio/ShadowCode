@@ -1,4 +1,47 @@
+## Build 1307 · GitHub recovery and draft handling
+
+Build 1306 is recoverable from the GitHub Releases draft. The [restore report](../Shadowfetch-Review/23-1306-VERIFICATION.md) records the signed app, source bundle and installation checks. Keep those four assets intact. The public download at the time of testing was 1249.
+
+Build 1307 changes recipient handling and waits for saved drafts. See the [regression report](../Shadowfetch-Review/16-REGRESSION-REPORT.md) and [V2 review](../Shadowfetch-Review/24-EVOLUTION-V2.md). Use a separate test home for launches. Verify the exact GitHub revision and full Checks before using the normal signing context to notarize the release app. Match the downloaded ZIP and source bundle to that revision. Keep private signing records out of GitHub.
+
+The final selection passed 60 methods in 11 suites under each style. Standard took 106.438 s. Shipped took 104.155 s with 60 discovered identities, 60 executed and no skips. These are local targeted checks. Run the complete hosted matrix before signing.
+
+## Mac build 1306 · Runtime notices and distribution preflight
+
+[Build 1305 Checks](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/52220262092) passed 10/10 on ef19584e. Engine discovery verified 866 executed and 30 skipped. Both app styles verified 374 executed and six skipped each, with no failures. The original pinned-message visibility limits remain intact. This is one hosted pass.
+
+The clean 1305 distribution build compiled but could not find the Developer ID in the isolated test environment. A separate helper copy signed with a secure timestamp and passed strict verification in the normal signing environment. For distribution, set SHADOWCODE_BUILD_ROOT to the workspace scratch build folder and select the matching full Developer ID. Keep the normal signing home. Never launch that production bundle. Use the separate test environment for app runs.
+
+The 1306 working tree passed test_build.sh, including both missing-text refusals, restoration and byte comparisons. The ad hoc test bundle and its ZIP extraction passed check-bundle.sh with 19 third-party texts. Both new files and NOTICE matched source after extraction. The fixture's stamp warning precedes re-signing. Await fresh Checks before repeating distribution signing. No notarization, independent Mac upgrade, live accessibility, endurance or board approval is inferred.
+
+## Mac build 1305 · Clipped pinned messages
+
+[Shipped-style job on 1304](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/52216506930/job/161472246297) reported one issue across 380 tests. With Find and system following off, pinned text landed 19.10 points above the viewport. The local regression reproduced the missing negative correction. The single adjustment now leaves up to 48 points of space and clamps to both document edges. Both local macOS 27.3 styles passed 18 targeted tests each and a separate rerun of the expanded bounds test. Independent source review found no blocker and called for the bottom clamp check, now covered. Row geometry differs from text geometry. Both hosted macOS 15 styles still need to verify the original text limits.
+
+## Mac build 1304 · Pinned navigation during streaming
+
+[Standard app run on 1303](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/52212281815/job/161458741146) compiled and reported one issue in 379 tests. Message text landed 380.96 points below the viewport top, exceeding 338. The shipped style passed. Local macOS 27.3 passed even before correction. On the older scroll path a message jump now measures just the destination row and permits one correction after 200 ms. New navigation, live scrolling, scroll keys and removal invalidate it. The original acceptance bounds are unchanged. A new test covers the recorded offset and cancellation. Both local styles passed 18 targeted methods. Verify on hosted macOS 15 before closing.
+
+## Mac build 1303 · Palette test compilation
+
+[Build 1302 app job](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/52211356806/job/161455794304) reported a closure signature mismatch between a macro expansion and a separate Details wait. The test now evaluates each wait before its assertion. Local Swift 6.4 passed seven palette methods in each control style, ten help checks and three recovery tests. No production source changed. Hosted Xcode 26.3 confirmation remains outstanding.
+
+## Mac build 1302 · Hosted test toolchain
+
+[Checks on 1301](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/52210501179) stopped before Mac test execution. The engine, app and shipped-style jobs could not compile the subprocess assertions in RecoveryInterruptionTests. All three now select Xcode 26.3 on macOS 15 and print tool versions. Keep the original assertions, event verification and strict warnings. Check the new head before signing. Earlier build receipts remain specific to 1301.
+
 # ShadowCode engineering handoff
+
+## [Build 1301 · Evolution](../Shadowfetch-Review/22-EVOLUTION.md)
+
+Resume the recorded verification before release. Check the commit count, current branch and outstanding platform gates.
+
+
+## 27 December 2026 · Build 1300 review
+
+Read the [dashboard](../Shadowfetch-Review/00-MASTER-DASHBOARD.md), [continuity notes](../Shadowfetch-Review/21-SESSION-CONTINUITY.md) and [test results](../Shadowfetch-Review/16-REGRESSION-REPORT.md) first. Review only. Do not push until the entire certification passes. The original local checkpoint is 6f5e7957. Review notes after the candidate commit belong on the separate evidence branch, preserving the tested source identity. Check for an existing campaign receipt before reserving a new scope. Keep the active display, normal profile and installs undisturbed. Run Bookmark before the next production job.
+
+[25 December 2026 · Adversarial board](BOARD_2026-12-25.md) · Board v1.0, local review/board-dec25 on `2b883589`, reviewed source `88d1f88a`. Weighted 74.25 → 88.15. **VERIFICATION INCOMPLETE**. A long room still misses the 50 ms return target. The historical early test exit remains unexplained. No candidate GitHub jobs, full legacy cross-platform suite, real provider matrix, physical Assistive Technology pass, clean upgrade or production distribution trial. Continue from [record 21](../Shadowfetch-Review/21-SESSION-CONTINUITY.md).
 
 [Round 31 · 25 December 2026](CRUCIBLE_R31.md) · **90/100 release quality · 8,640/10,000 extreme · Conditional readiness** (`crucible/r31` from `19628dad`). Hardened `SC31-01` (`InferenceGateway` non-streaming `Limits.gatewayBodyBytes` cap + `bytes.task.cancel()` + `GatewayError` 502 message preservation), `SC31-02` (`MCPClient.listTools()` pagination loop bound via `seenCursors`, non-empty cursor check, and 200-page cap), and `SC31-03` (`JSONObjectEdit.setting(_:in:)` duplicate-key coalescing to last-write-wins) with 3 fail-first tests in `CrucibleR31Tests` (`920279bf`). Verified: full `swift test --no-parallel` **973 tests in 169 suites passed** (0 failures / 0 warnings), Release `QueueFillBenchmark` `over50ms=0`, Pass 5 focused re-run `13/13` green, TSan `28/28`, ASan `28/28`, `0` secrets in `1,740` tracked files, isolated `arm64` `ShadowCode Test.app` `codesign --verify --deep --strict` OK, and owner-confirmed live human checks complete. Remaining gates: hosted CI on this exact SHA and Developer ID signed & Apple-notarized release archive built from this SHA.
 
@@ -366,3 +409,129 @@ it, which changed the owner's own keychain list. Never run the `security` comman
 test or a UI run; use an in-memory store ([the rule is in LEARNINGS](LEARNINGS.md)).
 
 [R27](CRUCIBLE_R27.md) · Conditional local readiness on the isolated R26 snapshot. Review remaining gates before distribution.
+
+## 26 December 2026 UTC · Local board continuation
+
+**VERIFICATION INCOMPLETE • PRODUCTION PAUSED**. `review/board97-sc` continues `ccebf5fe96537079dbf81371f131e61585023bec` through `194ddf2e3e9bf9d0e0d214ac12871c4ca4b02c3c` at this checkpoint. Board pass 3 and Crucible R32 remain pending.
+
+Check the current tree and incomplete receipts before any retry. Check the recovery and Undo changes at `194ddf2e` against the precommit `journals-green2` receipt. The model replacement fixture remained separate. Recheck model replacement and the full Undo interval. The original room and both App suites need an uncontested display. Keep test profiles isolated.
+
+See the [dashboard](../Shadowfetch-Review/00-MASTER-DASHBOARD.md), [regression evidence](../Shadowfetch-Review/16-REGRESSION-REPORT.md) and [pending product comparison](BOARD_2026-12-26.md). The separate campaign package holds `RUN.md`, `STATUS.md` and `registers/FINDINGS.md`.
+
+### Mac build 1275 follow-up
+
+Model checks, room recovery and Rust corrections are committed through `eba765a0`. Use the current campaign ledger for clean reruns. Earlier interrupted attempts are retained. Git history determines the Mac build number. No deployment is authorized.
+
+### Mac build 1278 · 26 December 2026
+
+Build 1275 is the last pushed review checkpoint. Local work through 1278 addresses the SQLite handoff, quit retries and parameter completion checks. Review the regression report and private campaign checkpoint before resuming. Complete the pending local gateway startup and idle checkpoint investigations before freezing. No new certification scores or production authorization.
+
+### Mac build 1279 · 26 December 2026
+
+Local only. The 1278 serial check finished with five failures. See record 16 for the revised controls and the 57-test focused pass. Follow up on overlapping room opens, cancellation in Grok Bot and dismissed connection checks. Keep production paused and use isolated synthetic profiles.
+
+### Mac build 1280 · 26 December 2026
+
+Profile ownership now covers checks, opens, closings and deletion. Cancelled wizard operations can no longer announce an obsolete result. Recheck the full core run and the optional 100,001-row export from this clean revision. Long-room timing, the original premature exit, operator journeys, endurance and hosted checks remain open. No production action.
+
+### Mac build 1281 · 26 December 2026
+
+Production paused. Build 1280 completed the full-history export but its parallel selection stalled. One permission test held the pending launch until after quit. The corrected test waits for the drain, releases the launch and verifies closure before quit returns. Repeat the parallel and core groups. Keep the endurance opt-in separate.
+
+### Mac build 1282 · 26 December 2026
+
+The 1281 serial run passed 775 methods with 31 skips. A separate set of 39 app checks also passed. Build 1282 extends quit cancellation to program discovery, protects a profile during both removal choices and fixes helper output framing. Recheck the new controls with the rest of the suite. SC-048, the cause of SC-138, hosted evidence, endurance and board reviews remain open. Production paused.
+
+### Mac build 1283 · 26 December 2026
+
+Local review only. Recheck stale launches and delayed connection results with the complete serial core suite. Include both versions of the interface tests and the long-room baseline when the Mac is available. Use the dedicated Scratch image and one build worker for local diagnostics. Production remains paused.
+
+### Mac build 1284 · 26 December 2026
+
+Local only. Verified the click and activity corrections in both control styles. See record 16 for the red controls, timings, screenshots and limitations. Preserve the original replay separately. Next measure the first room draw, protect pending approvals during message bursts and inspect the compact inspector and dark sidebar. Recheck all corrections against a clean candidate. No publishing or installation.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1285
+
+Local ShadowCode 3.0.2 review. A narrow window now offers Close Inspector and Escape. Revealing a hidden approval does not decide it. The coordinator keeps a bounded queue per observer and reports forced losses in the room probe. Record 16 covers discovery, focused runs and the interrupted-worker comparison. Preserve the scripted, traced and historical results separately.
+
+Next, challenge the recovery of global invalidations under a full warning queue, reappearance of an identical plan while an older read completes and selection changes before dismissing the overlay. A command lookup also needs to retain its intended sheet while waiting for the accessibility tree. Repeat in ordinary and shipped control styles. Isolate the measured returning-user launch delay. Continue SC-048 and the separate cross-platform rehearsal. No release or hosted action.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1286
+
+The first independent review challenged a saturated observer and identical plan values arriving during an older read. The repairs retain global changes and protect newer events, including a plan clear. The next review exposed a longer history boundary. Open rooms now use their own task page for previously unresolved plans.
+
+The compact inspector respects later selection and focus changes. The test harness checks the identity of the sheet before dispatching any command it located asynchronously. Conflict review, the Undo banner, speech and Activity now describe the actual outcome. Verify additional OS focus configurations with physical assistive hardware.
+
+Next investigate the cost of reopening a cleanly closed library, keeping the single-file handoff, read-only retirement, pinned-reader guarantees and all recovery checks. Continue the immediate-send benchmark and isolated desktop rehearsal. No distribution or hosted action.
+
+Exercise a paused task dispatched after a newer prompt, a live update before a deferred first room load and small-text contrast in the inspector.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1287
+
+Overflow recovery now prefers live work and then the task that was actually dispatched most recently. This matters when an older prompt resumes after a later one finishes. The correction includes explicit plan clears. The conflict inspector uses the existing caption ink for both the decision and the contributor names.
+
+The startup trace localized most of the measured delay to saving the running marker. A separate native experiment did not establish a faster first write. Keep the recovery signal, durability and retirement behavior. Next measure immediate sends against the original timer, including the cost of creating visible rows. Retest the desktop UI and Rust core in isolation before the full campaign. All experiments and commits remain local.
+
+Reproduce the combined 200-task dispatch boundary and measure the section heading ink reported in the independent reviews.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1288
+
+Recovery after missed updates now covers a resumed prompt that has fallen outside the 200-task history, both within one conversation and when other conversations fill the page. Check the independent cutoff record when repeating the test. Inspector headings use the same native caption ink as the outcome and contributor text.
+
+The prior local Release diagnostic recorded four late sends in 1,380. Revisit first transcript presentation. Preserve sender order, acceptance timing, scrolling, Find, editing, right-click and keyboard access, read-back position, and the actual save and recovery behavior. No distribution actions.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1289
+
+The full-width room inspector now waits for a request before it builds task cards and changed files. Opening it once preserves the mounted panel across later toggles. Follow-up work concerns the 50 ms send limit and the boundaries of the background checkpoint trace. The alternative editor and message-identity changes were removed. Local development only. The 97-point board, full clean passes, endurance and matching hosted verification remain outstanding.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1290
+
+The optional room diagnostic now captures which background SQLite checkpoints were already active at the start and which were still running at the end. Its tester accounts for partial intervals without inventing completion, changing the immediate send measurement or delaying forced termination. This change is compiled only in the explicitly requested room probe.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1291
+
+The room's task strip gives each task its own row. Unchanged rows can skip rebuilding their controls when newer items enter the queue. Each row reads agent and version information from the app model, so these updates can arrive independently of the task. Check the separate 50 ms and certification record before considering a GitHub update.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1292
+
+This local revision prepares the separate cross-platform tests. The desktop and its test clients can share a private, build-specific socket directory in Unix debug builds. The process tests now get their measurements from the host OS and fail on missing data. The Mac application remains at the preceding task-strip implementation. Do not launch the legacy desktop against a normal account for qualification. Use the supervised offline route with a fresh, verified control directory and matching binary.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1293
+
+The Mac task strip now speaks the current queue position for repeated prompts. Check the Resume, Stop and Open Version actions in both control styles, including renumbering after a removal. The separate Unix engine changes cover restore protection, refusal to open an unmatched database, restart evidence and a relay test that could report success after failing to compile.
+
+Read [Bookmark](BOOKMARK.md) before the next run. Keep bulky caches and build products on Scratch. External SSD fixtures completed the six configuration and seventeen recovery tests on build 1292. The original sweep hit its 90-minute limit. The new source passed syntax and focused relay checks only. Check the complete inventories, backup and restart failures, control styles, release build and original performance gates on a clean revision. No release authorization.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1294
+
+The 1293 full Mac suite stopped after two failures. Resume with the 1294 commit and a new selection. Use [Bookmark](BOOKMARK.md) to compare against the original burst, approval alerts and long replies. Keep the same 515 tasks, five-second observation window and both rendering limits. Recheck the clean binary on both external devices. Run the full suite including the photo cases. Keep build and cache directories on Scratch.
+
+The startup test blocks a real local listener launch during quit. A second copy must be refused until teardown and a new launch must be clean. Check unsupported or unavailable agents and abandoned setup with test-only credentials. Keep SC26-92 open through the full recovery and restart matrix. No push or release before full certification.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1295
+
+The full app run on 1294 passed with 316 executed and two Release-only benchmarks that passed separately. Both earlier failures passed in that full order. A later independent review identified an unbounded wait during gateway startup and a durability gap on creation of the default backup location.
+
+On 1295 use new Debug and Release inventories. Repeat the full app run, the CLI recovery case against a matching desktop binary and the original performance workloads. Review [Bookmark](BOOKMARK.md) first. Keep tests, build products and caches on verified Scratch and retain failed runs. No external actions.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1296
+
+Build 1295 failed the full app run on SC26-95. Its only failure was the 128 KiB long-reply median at 21.322 ms. The new line splitter avoids a general string search for each line feed in contiguous UTF-8. The original two timing checks and all selection, scrolling and link behavior remain in place.
+
+Use the 1,162-method inventory for build 1296. Keep the full 320-method customer-style run and the two separate Release benchmarks. Require fresh evidence for the CLI recovery path and new approval runs. Read [Bookmark](BOOKMARK.md) before proceeding. Use isolated profiles and verified Scratch. Hold the GitHub push until full certification.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1297
+
+Build 1296 stopped at regression step 23. The revised portable engine test establishes the actual response prefix before advancing virtual time. The downloader and all shipped code remain unchanged from 1296.
+
+Start new discovery on 1297. Confirm every Swift identity and the two Release benchmarks. Use fresh test profiles and repeat the complete frozen sequence. Keep the original loopback identity in the separate macOS selection. Prepare the offline web interface before full workspace lint. See [Bookmark](BOOKMARK.md). No push before full certification.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1298
+
+Build 1297 failed the first frozen regression in the ownership test. Its subsequent complete diagnostic Rust sweep passed but earns no qualification credit. Only the ownership integration tests and project records have changed in 1298.
+
+Freeze a new private archive. Prioritize the first complete regression, then reconcile the separate queue, app, opt-in and send trials. Retain both delayed and immediate ownership tests as evidence. Require fresh results throughout. No push before full certification.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1299
+
+The two frozen regressions on 1298 stopped at built UI cleanup and then the customer-style room switch. Build 1299 changes how the Mac app reads a recently paused queue and detects message edits made through another connection. The final 113 focused executions passed. Keep the failed receipts. Check the full app in both styles and the three complete local regressions on this build before considering a streak. The opt-ins, performance, recovery, eight hours, independent scores and hosted checks remain outstanding. No push before certification.

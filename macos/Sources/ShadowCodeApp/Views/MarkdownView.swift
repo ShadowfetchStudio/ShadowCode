@@ -10,25 +10,63 @@ struct MarkdownView: View {
     /// More text is on its way. A code block without its end is then shown plain: colouring and
     /// laying out all of it again for every few words takes too long.
     var growing = false
+    @State private var linkNotice: String?
 
     var body: some View {
+        let blocks = MarkdownBlock.parse(text)
+        let size = 32
         VStack(alignment: .leading, spacing: 8) {
-            // While a reply grows, only its last block changes. The others are skipped.
-            ForEach(Array(MarkdownBlock.parse(text).enumerated()), id: \.offset) { _, block in
-                MarkdownBlockView(block: block, growing: growing, longCodeIsPlain: !ConversationView.isCurrentSystem).equatable()
+            // Skip whole unchanged groups during streaming. Group positions
+            // stay stable when the next paragraph starts.
+            ForEach(Array(stride(from: 0, to: blocks.count, by: size)), id: \.self) { start in
+                MarkdownGroup(blocks: blocks[start...].prefix(size).map {
+                    MarkdownBlockView(block: $0, growing: growing, longCodeIsPlain: !ConversationView.isCurrentSystem)
+                }, linkNotice: $linkNotice).equatable()
+            }
+            if let linkNotice {
+                Text(verbatim: linkNotice).font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onChange(of: text) { if !growing { self.linkNotice = nil } }
             }
         }
         .textSelection(.enabled)
         .fixedSize(horizontal: false, vertical: true)
-        // Agent text is untrusted: links open only as `LinkPolicy` allows.
-        .environment(\.openURL, OpenURLAction { url in
-            switch LinkPolicy.decide(url, dataRoot: CustomAvatars.root) {
-            case .open: return .systemAction
-            case .refuse(let reason):
-                NSSound.beep()
-                Log("links").info("link_refused", reason)
-                return .discarded
+    }
+
+    /// The policy supplies fixed reasons. Never repeat a link or its path in feedback.
+    static func refusal(for url: URL, dataRoot: URL?) -> String? {
+        switch LinkPolicy.decide(url, dataRoot: dataRoot) {
+        case .open: return nil
+        case .refuse(let reason):
+            Log("links").info("link_refused", reason)
+            return reason + (url.isFileURL ? " Ask for a new copy as a PDF or text file." : " Ask for an HTTPS link.")
+        }
+    }
+}
+
+/// Own just this group. A retained slice can keep a whole older reply
+/// alive. Compare the rendered states, including code style.
+struct MarkdownGroup: View, Equatable {
+    let blocks: [MarkdownBlockView]
+    @Binding var linkNotice: String?
+    @Environment(AppModel.self) private var model
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.blocks == rhs.blocks }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(blocks.indices, id: \.self) { index in
+                blocks[index].equatable()
             }
+        }
+        // Keep the URL action inside the equatable group. Replacing it on
+        // the whole reply invalidates every paragraph on each streamed word.
+        // All groups share the same reply-level refusal notice.
+        .environment(\.openURL, OpenURLAction { url in
+            let notice = MarkdownView.refusal(for: url, dataRoot: CustomAvatars.root)
+            linkNotice = notice
+            model.announcer.announceLatest(notice, key: "markdown-link")
+            return notice == nil ? .systemAction : .discarded
         })
     }
 }
@@ -53,21 +91,21 @@ struct MarkdownBlockView: View, Equatable {
     var body: some View {
         switch block {
         case .heading(let level, let content):
-            Text(inline(content)).font(level == 1 ? .title2.bold() : level == 2 ? .title3.bold() : .headline)
+            rendered(content).font(level == 1 ? .title2.bold() : level == 2 ? .title3.bold() : .headline)
         case .paragraph(let content):
-            Text(inline(content))
+            rendered(content)
         case .bullet(let content):
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text("•").foregroundStyle(.secondary)
-                Text(inline(content))
+                rendered(content)
             }
         case .numbered(let number, let content):
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text("\(number).").monospacedDigit().foregroundStyle(.secondary)
-                Text(inline(content))
+                rendered(content)
             }
         case .quote(let content):
-            Text(inline(content))
+            rendered(content)
                 .foregroundStyle(.hintInk)
                 .padding(.leading, 10)
                 .overlay(alignment: .leading) { Rectangle().fill(.quaternary).frame(width: 3) }
@@ -76,8 +114,32 @@ struct MarkdownBlockView: View, Equatable {
         }
     }
 
+    // A link that fills a block can use a native Link. A selectable Text
+    // exposes a separate accessibility rotor element with no reliable press.
+    // Clear the nested link attribute so there is only one activation target.
+    @ViewBuilder private func rendered(_ source: String) -> some View {
+        let value = inline(source)
+        if let destination = value.link {
+            Link(destination: destination) {
+                Text(value.settingAttributesForLinkLabel())
+            }
+            .textSelection(.disabled)
+            .foregroundStyle(.linkInk)
+        } else {
+            Text(value)
+        }
+    }
+
     func inline(_ source: String) -> AttributedString {
         inlineMarkdown(source)
+    }
+}
+
+private extension AttributedString {
+    func settingAttributesForLinkLabel() -> AttributedString {
+        var label = self
+        label.link = nil
+        return label
     }
 }
 
@@ -99,15 +161,48 @@ enum MarkdownBlock: Equatable, Sendable {
     /// Language, text, and whether the closing fence has arrived.
     case code(String, String, closed: Bool)
 
+    // LF cannot occur inside a multibyte scalar. Leave CR handling and
+    // noncontiguous storage to the original Foundation separator rules.
+    static func lines(_ text: String) -> [String] {
+        if let lines = text.utf8.withContiguousStorageIfAvailable({ bytes -> [String]? in
+            guard let base = bytes.baseAddress,
+                  memchr(base, 13, bytes.count) == nil else { return nil }
+            var result: [String] = []
+            var start = 0
+            while start < bytes.count, let next = memchr(base + start, 10, bytes.count - start) {
+                let end = UnsafeRawPointer(base).distance(to: UnsafeRawPointer(next))
+                result.append(String(decoding: bytes[start..<end], as: UTF8.self))
+                start = end + 1
+            }
+            result.append(String(decoding: bytes[start...], as: UTF8.self))
+            return result
+        }), let lines {
+            return lines
+        }
+        return text.components(separatedBy: "\n")
+    }
+
     static func parse(_ text: String) -> [MarkdownBlock] {
         var blocks: [MarkdownBlock] = []
         var paragraph: [String] = []
         var code: [String]?
         var language = ""
         func flush() {
-            if !paragraph.isEmpty { blocks.append(.paragraph(paragraph.joined(separator: "\n"))); paragraph.removeAll() }
+            guard let first = paragraph.first else { return }
+            blocks.append(.paragraph(paragraph.count == 1 ? first : paragraph.joined(separator: "\n")))
+            paragraph.removeAll(keepingCapacity: true)
         }
-        for line in text.components(separatedBy: "\n") {
+        for line in lines(text) {
+            // Plain prose cannot start a block marker. Keep the line intact for
+            // inline Markdown and avoid rescanning it for list punctuation.
+            if code == nil {
+                guard let first = line.utf8.first else { flush(); continue }
+                if (UInt8(ascii: "A")...UInt8(ascii: "Z")).contains(first) ||
+                    (UInt8(ascii: "a")...UInt8(ascii: "z")).contains(first) {
+                    paragraph.append(line)
+                    continue
+                }
+            }
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.hasPrefix("```") {
                 if let lines = code {

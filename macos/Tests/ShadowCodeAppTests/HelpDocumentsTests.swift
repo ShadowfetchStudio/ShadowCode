@@ -50,6 +50,16 @@ struct HelpDocumentsTests {
         #expect(help.contains("~/Library/Application Support/ShadowCode"))
         let readme = try Self.text("README.md")
         #expect(readme.contains("SECURITY.md#supported-versions-and-reporting"))
+        let guide = try Self.text("docs/USER_GUIDE.md")
+        for page in [help, guide, readme] {
+            #expect(page.contains("~/Library/Preferences/com.shadowfetch.shadowcode.plist"))
+            #expect(page.contains("file references"))
+            #expect(page.contains("file names and paths"))
+            #expect(page.contains("Recipients"))
+        }
+        #expect(!help.contains("Attach files again after reopening"))
+        #expect(!guide.contains("Attach `shadowcode.log`"))
+        #expect(guide.contains("Remote access omits the log but can include runs"))
     }
 
     /// People meet Install and First run before notes about builds and test rounds, and only actions that exist.

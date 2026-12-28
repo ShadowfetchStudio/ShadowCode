@@ -716,7 +716,10 @@ async fn subagents_can_be_turned_off_and_nested_guidance_reaches_tool_results() 
             return (response("Read.", json!([])), Duration::ZERO);
         }
         (
-            response("", json!([tool("read_file", json!({"path":"pkg/lib.txt"}))])),
+            response(
+                "",
+                json!([tool("read_file", json!({"path":"pkg/lib.txt"}))]),
+            ),
             Duration::ZERO,
         )
     })

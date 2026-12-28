@@ -67,10 +67,20 @@ public struct StartupFailureView: View {
                         } else if let step = failure.nextStep { Text(step) }
                     }
                     Text(failure.folder.path)
-                        .font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                        .font(.callout).foregroundStyle(.hintInk).textSelection(.enabled)
                     if let backup = recovery.backup {
+                        Text(backup.url.lastPathComponent).font(.callout).textSelection(.enabled)
+                        Text(LibraryRecovery.source(backup)).font(.callout)
                         Button("Restore Copy from \(LibraryRecovery.date(backup))…") { confirmRestore = backup }
                             .buttonStyle(.borderedProminent)
+                        if recovery.backups.count > 1 {
+                            Menu("Other Copies") {
+                                ForEach(recovery.backups.dropFirst(), id: \.url) { candidate in
+                                    Button(candidate.url.lastPathComponent) { confirmRestore = candidate }
+                                }
+                            }
+                            .fixedSize()
+                        }
                     }
                     HStack {
                         Button("Reveal Data Folder") {
@@ -95,7 +105,11 @@ public struct StartupFailureView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     Text("Restore the copy from \(LibraryRecovery.date(backup))?")
                         .font(.headline).accessibilityAddTraits(.isHeader)
-                    Text("ShadowCode made this copy before it updated the library. Anything you added or changed after that is not in it. The unreadable library is kept with a dated name.")
+                    Text(backup.url.lastPathComponent).textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(LibraryRecovery.source(backup))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("Check that this is your library. The copy may lack recent changes or belong to another library. ShadowCode keeps the unreadable files with a dated name.")
                         .fixedSize(horizontal: false, vertical: true)
                     HStack {
                         Spacer()
@@ -135,12 +149,45 @@ public struct StartupFailureView: View {
     }
 }
 
+/// A fresh backup protects current work, but cannot restore the old format.
+struct UpgradeBackupWarning: View {
+    @Environment(AppModel.self) private var model
+    @Binding var isPresented: Bool
+    private let title = "A library update went ahead without an automatic backup."
+    private let instructions = "Keep any earlier backups. Older versions may no longer open this library. Quit ShadowCode, then copy the whole data folder to another disk."
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label(title, systemImage: "exclamationmark.triangle.fill")
+                .font(.headline).accessibilityAddTraits(.isHeader)
+            Text(instructions)
+            HStack {
+                Button("Reveal Data Folder") {
+                    NSWorkspace.shared.activateFileViewerSelecting([model.coordinator.paths.root])
+                }
+                Button("Dismiss Warning") {
+                    model.perform {
+                        try await model.coordinator.acknowledgeBackupWarning()
+                        isPresented = false
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(.orange.opacity(0.12))
+        .onAppear { model.announcer.announce(title + " " + instructions) }
+    }
+}
+
 /// Sidebar (navigation), one content area, and an optional inspector.
 public struct RootView: View {
     @Environment(AppModel.self) private var model
     // Wait for the first measured width before presenting either inspector.
     @State private var compact: Bool?
     @State private var inspectorColumn = false
+    @State private var hasShownInspectorColumn = false
+    @State private var showBackupWarning = false
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -158,8 +205,10 @@ public struct RootView: View {
                 .navigationSplitViewColumnWidth(min: Layout.sidebar.min, ideal: Layout.sidebar.ideal, max: Layout.sidebar.max)
         } detail: {
             DetailView()
+                .environment(\.approvalCovered, model.inspectorVisible && compact != false)
                 .safeAreaInset(edge: .top, spacing: 0) {
                     VStack(spacing: 0) {
+                        if showBackupWarning { UpgradeBackupWarning(isPresented: $showBackupWarning) }
                         if let report = model.recovery, !report.isEmpty, !model.recoveryDismissed { RecoveryBanner(report: report) }
                         if model.exports.showingProgress {
                             ProgressView("Saving export…").controlSize(.small).padding(8)
@@ -169,7 +218,7 @@ public struct RootView: View {
                 .overlay(alignment: .trailing) {
                     // Narrow window: the inspector floats over the content and closes with Escape.
                     if model.inspectorVisible && compact == true {
-                        InspectorView()
+                        CompactInspector()
                             .frame(width: Layout.inspector.ideal)
                             .frame(maxHeight: .infinity)
                             .background(.regularMaterial)
@@ -182,10 +231,20 @@ public struct RootView: View {
                 .overlay(alignment: .bottom) { UndoDeleteBanner() }
         }
         .inspector(isPresented: $inspectorColumn) {
-            InspectorView()
-                .inspectorColumnWidth(min: Layout.inspector.min, ideal: Layout.inspector.ideal, max: Layout.inspector.max)
+            // AppKit may lay out a closed column. Wait for the first request,
+            // then keep its disclosure and scroll state across later toggles.
+            if wantsColumn || hasShownInspectorColumn {
+                InspectorView()
+                    .inspectorColumnWidth(min: Layout.inspector.min, ideal: Layout.inspector.ideal, max: Layout.inspector.max)
+            }
+        }
+        .task(id: model.ready) {
+            guard model.ready else { return }
+            do { showBackupWarning = try await model.coordinator.needsBackupWarning() }
+            catch { model.error = UserFacingError(error) }
         }
         .onChange(of: wantsColumn, initial: true) { _, visible in
+            if visible { hasShownInspectorColumn = true }
             inspectorColumn = visible
         }
         .onChange(of: inspectorColumn) { _, visible in
@@ -249,7 +308,7 @@ public struct RootView: View {
     }
 }
 
-/// "Room deleted. Undo" for the 30 seconds the engine keeps it.
+/// Show both limits on Undo while the deletion is pending.
 struct UndoDeleteBanner: View {
     @Environment(AppModel.self) private var model
 
@@ -257,7 +316,10 @@ struct UndoDeleteBanner: View {
         if let deletion = model.deletionInBanner {
             HStack(spacing: 12) {
                 Label("Deleted “\(deletion.room.title)”", systemImage: "trash")
-                SpokenTimer("Time left to undo", until: deletion.deadline).foregroundStyle(.secondary)
+                VStack(spacing: 2) {
+                    SpokenTimer("Time left to undo", until: deletion.end).foregroundStyle(.secondary)
+                    Text("Quitting ends Undo").font(.caption).fixedSize()
+                }
                 // No ⌘Z: it would take text undo away from the composer for 30 seconds.
                 Button("Undo") { model.undoDelete(deletion) }
                 Button { model.closeDeletionBanner(deletion) } label: { Image(systemName: "xmark") }

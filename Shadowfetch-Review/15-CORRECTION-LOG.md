@@ -1,3 +1,98 @@
+## Changes after the first failed Mac selection
+
+The combined-j source patch was 386d1d347c4258a682501ca0f30e7426462932d63920f8966bb6de3fe6c47bdd. Rechecking it exposed one test expectation that still required the former button labels for the last setup step. The combined-k source patch 8c3e026edb47d959f8bfb592a8b467bfeddbf4fd1ec42d1e3876f76394e31ab2 adds both explicit missing-agent actions with and without a folder chooser, restricts the earlier wildcard to the two actual titles and retains the nonempty and containment checks. Only SnapshotTests.swift changed between these two compile manifests. The source patch excludes this review journal and subsequent learning notes.
+
+The integration check corrected four failures besides the missing document inputs. The standalone Markdown link uses a native Link and retains the policy handler. The selected recipient tests and the nested rollback fixture now use exactly representable dates, with full object equality still required. A removed agent cannot be renamed by a later profile save. The removal fixture now verifies the active agent before checking both folder choices.
+
+The first portable Rust fixture omitted two required tracked files. A full copy made compilation possible. The first web run timed out waiting for eight workers on the external Scratch image. A separate offline run copied the same inputs to a fresh workspace SSD directory, retained two workers and per-file isolation, and completed all 154 files. Keep both receipts. The runner check for inactive old Swift build output released 647,241,728 allocated bytes on the workspace SSD. No user folders or production installations changed.
+
+---
+
+## Integrated diagnostic follow-up · 27 December
+
+The isolated g2 snapshot built in 105.490 s wall time. Its targeted core run finished in 89.758 s of test time with one failure among 258. Store.saveDraft tried to begin a second transaction. A scoped savepoint in an existing transaction should keep other writes while rolling back a rejected file list. Keep the existing commit and rollback test and add the nested failure case. Also cover malformed SQLite text, no-op primary draft clears, changed cancellation counts and the exact persisted Undo identity. Recheck typed names overlapping a picked name and edited file bullets.
+
+The hosted Mac selection used only the macos folder. Customer-document failures from missing repository inputs require a full source copy. The refused Markdown link test also failed its visible and spoken assertions and needs separate investigation. No scoring credit. See board97/evidence/sc/k13/changes-1300 for g-functional-a.log, g-ui-a.log and the compile plan manifests. The label h2 includes temporary instrumented test output and is excluded from shipping.
+
+---
+
+# Build 1300 · Correction cycle before the full recheck
+
+- The original 1299 checkout with just the three new AtomicDraftTests methods failed all three. This reproduced partial draft visibility, missing file-only drafts, failed retry, an ignored clear during Send and the malformed-schema problem in the actual Kit. Raw records are sc1300-red-b-list and sc1300-red-b under board97/evidence/sc/runs.
+- Combined patch 08698673 compiled the test targets in 162.415 seconds. The first isolated selection was interrupted without a result. Its zero-length log is retained as d-functional-a. The new d-functional-b selection passed 31 methods in six suites using the prebuilt test targets and no real accounts. The test framework reported 8.325 seconds. The wrapper reported 9.757 seconds. See board97/evidence/sc/k13/changes-1300. This is a diagnostic on the earlier combination, with no formal pass credit.
+- Follow-up on SC26-142 and 146. The first correction could spend the Undo interval in cleanup, while moving cleanup earlier left pending tasks runnable. The current correction commits cancellation and hiding together, excludes closing rooms from purges, and starts the clock after cleanup. A further check identified an ignored restore update. The new case retries after removing that fault. Activity controls require a live room.
+- Follow-up on SC26-143 and 144. Same-name selection uses the chosen ID. If a pasted or renamed agent expands the selected set, the composer requests confirmation and rechecks IDs at dispatch. Edits separate retained file entries from the text used to choose recipients. Some older bodies lack attachment metadata. A suspected ambiguity that would change a recipient requires an explicit mention or removal of the affected entry. Test partial lists and repeated edits.
+- Follow-up on SC26-145 and 147. Restore now checks the optional draft table and decodes the saved rows before replacing an existing library. Legacy missing tables still have a text-only path. The active branch now owns its error notices. An older search target is checked against the active ancestry before inclusion.
+
+The initial combined working-tree diff is 5c6acf111c8d9b418e7eeb12db9390fd1879d76fdf3a3d01b1a231707fb7f434 on 6f5e7957. All product corrections still require independent verification on the resulting source and archive.
+
+---
+
+# Pre-integration check · 27 December 2026
+
+The first combined patch (ae8f9fad) compiled with all test targets in 253.295 seconds on the workspace SSD. The compiler completed successfully. No test or acceptance credit attaches to this compile. Separate workflow and persistence inspections found five additional issues, including a reduction of the available Undo window introduced by the proposed transaction fix. See [the register](13-DEFECT-REGISTER.md) for SC26-143 through SC26-147. Keep the first combined patch for comparison. Retest the corrected combination separately.
+
+---
+
+# Build 1300 proposal · Integration checkpoint
+
+The clean build 1299 checkout remains fixed during the running test. Combined candidate patch ae8f9fad9f194ab929531b7cd49e691a05486d04b2c18464ee2b1e9fe94b159c is retained in private campaign evidence, sc/k13/changes-1300/integrated-b.patch. No installation, external account or distribution action.
+
+- Drafts and recovery. Review of the first proposal found that an ignored file removal or a separately persisted upgrade warning could survive a partial transaction. The revision exercises both abort and ignored-write cases. Repair now requires ownership even when a normal open can run without a lock. Room deletion testing includes an interrupted second cancellation and rejected mark.
+- History and routing. Test an off-page original after a restart, alongside the branch cutoff, sibling exclusions and actual prompts. Reviewers found a duplicate-name case that could make the preview disagree with the recipients of Send. The revision uses the same agent order, and distinguishes the provider and attachment disclosure.
+- Account use. Include failed metadata writes after a successful key save, cancelled replacements, an unreadable connection, lost local cleanup records and temporary account check folders. Mock services only. A warning cannot guarantee persistence when every storage write fails.
+- Build provenance and portable client. Tests include ignored package inputs, skipped Git index entries and prior-version diagnostic metadata. A small synthetic build fixture passed in 30.974 s. It emitted a vtool warning while deliberately restamping a fixture. This does not verify the finished app.
+- Performance instrumentation. All 22 Python fixtures passed. The reader rejected fills 2 of scq07-m-lwat and 1 of scq07-m-swat and accepted the other 78 archived measurements. New instrumentation, actual workload and original performance thresholds still require validation.
+
+These are proposed changes and verification requirements. Historical programs, test artifacts and failures are retained.
+
+---
+
+# 1299 · Correction intake
+
+As of Phase 3, SC26-104 through SC26-140 are uncorrected in the frozen build. No assigned implementer may close their own work. Record the old result, patch and regression identity, new result, independent verifier and limitations before changing a disposition. See [the consolidated register](13-DEFECT-REGISTER.md).
+
+---
+
+# ShadowCode · 25 December 2026 · corrections
+
+**17 newly confirmed** (P0 1, P1 2, P2 11, P3 3). Corrections implemented for 17. Independent verification supports 17 completed corrections within the scope in [record 13](13-DEFECT-REGISTER.md). All are local results. New open P0 0, P1 0, P2 0, P3 0. No P4 proposal counted as a defect.
+
+A failed library upgrade could delete an unrelated sibling and retire a recovery point. New cleanup checks ownership and file type and rotates backups only after success. The bridge now rejects stalled pagination and mismatched replies. Regression tests caught two issues introduced during this review, in recovery text and disabled badge contrast. The final changes preserve the original test thresholds.
+
+| ID | Source commit | Independent verifier | Verification method and result |
+|---|---|---|---|
+| SC25-01 | `3f848d15` | Nathan Brooks | sc-sre-final · db.partial-notes, unmarked UUID, file and directory sentinels survive, marked orphan removed. Locally verified. |
+| SC25-02 | `3f848d15` | Nathan Brooks | sc-sre-final · three real copies, four failed migrations and version 7 retained. Locally verified. |
+| SC25-03 | `35f17495` | Alexander Hayes | sc-bridge · cycles, 200 distinct cursors, valid pages and cancellation. Locally verified. |
+| SC25-04 | `3f848d15` | Nathan Brooks | sc-sre-final · injected sidecar failure retained both files and identified the damaged copy. sc-recovery initially lost reassurance on a rejected backup, corrected and rechecked. Locally verified. |
+| SC25-05 | `35f17495` | Alexander Hayes | sc-bridge · stale and absent JSON/SSE IDs, session binding and normal replies. Locally verified. |
+| SC25-06 | `35f17495` | Alexander Hayes | sc-bridge · synthetic capability list and persisted fallback after restart. Locally verified. |
+| SC25-07 | `96f9366f` | Victoria Sterling | sc-script1 · argument checks before building. sc-package2 · isolated test identity. Locally verified. |
+| SC25-08 | `96f9366f` | Evelyn Morgan | Source comparison and Apple TN3137. Documentation corrected. No credential migration or protection-class guarantee. Locally verified. |
+| SC25-09 | `88d1f88a` | Rebecca Lawson | sc-ui-check, sc-ui-shipped · synthetic key ownership, loss of key status, cancellation and cleanup. Locally verified. |
+| SC25-10 | `88d1f88a` | Isabella Laurent, Amelia Foster | Model list before and after. sc-model2 and sc-modelstyle2 · retry instructions in both appearances after fixing wording. Locally verified. |
+| SC25-11 | `88d1f88a` | Isabella Laurent | Compact Projects PNGs at 820×560, BoardWorkflowTests and full-size comparison. Locally verified. |
+| SC25-12 | `88d1f88a` | Amelia Foster | sc-ui-shipped · approval Links, two agents and matching filenames. Work renders show requester. Locally verified. |
+| SC25-13 | `88d1f88a` | Charlotte Bennett, Amelia Foster | sc-tile2 and sc-tilestyle2 · original disabled state dimmed the badge. Custom button style restored contrast without enabling unsupported agents. Locally verified. |
+| SC25-14 | `88d1f88a` | Sophia Mitchell | sc-ui-check · help compared with external-tool behavior. No real network traffic needed. Locally verified. |
+| SC25-15 | `88d1f88a` | Sophia Mitchell, Rebecca Lawson | sc-ui-check · README and Help match 15-minute default, user setting and agent cutoff. Locally verified. |
+| SC25-16 | `88d1f88a` | Sophia Mitchell | sc-ui-check · revised plaintext and instructions in Markdown and JSON exports, warning verified in source. Locally verified. |
+| SC25-17 | `88d1f88a` | Sophia Mitchell | sc-ui-shipped · failed write, retry, draft and deadline identity. Locally verified. |
+
+## Focused changes
+
+- 3f848d15 Protect unrelated files and recovery points across failed library migrations
+- 35f17495 Bound bridge pagination, correlate replies and persist event fallback
+- 96f9366f Reject unknown build arguments and document login Keychain behavior
+- 88d1f88a Preserve room undo, scope shortcut capture and clarify setup, approvals and exports
+
+Details, symptoms and reproduction steps appear in [the register](13-DEFECT-REGISTER.md).
+
+---
+
+## Earlier board record
+
 # Correction log · ShadowCode for Mac
 
 Written from the engineers' records and the commits from tag `board1-before-fixes`. Updated on 24 December 2026, up to `d83944eb`. The app itself has not changed since `fc80c2c8`, version 3.0.2.

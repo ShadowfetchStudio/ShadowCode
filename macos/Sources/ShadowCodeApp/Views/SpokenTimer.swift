@@ -6,22 +6,38 @@ struct SpokenTimer: View {
     let label: String
     let date: Date
     let countsDown: Bool
+    private var end: ContinuousClock.Instant?
 
     init(_ label: String, until date: Date) { self.label = label; self.date = date; countsDown = true }
     init(_ label: String, since date: Date) { self.label = label; self.date = date; countsDown = false }
 
+    init(_ label: String, until end: ContinuousClock.Instant) {
+        self.init(label, until: Date.now)
+        self.end = end
+    }
+
+    func seconds(now: Date, instant: ContinuousClock.Instant) -> TimeInterval {
+        if let end {
+            let remaining = instant.duration(to: end).components
+            return max(0, Double(remaining.seconds) + Double(remaining.attoseconds) / 1e18)
+        }
+        return max(0, countsDown ? date.timeIntervalSince(now) : now.timeIntervalSince(date))
+    }
+
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 5)) { _ in
+        TimelineView(.periodic(from: .now, by: end == nil ? 5 : 1)) { _ in
+            let now = Date.now
+            let value = seconds(now: now, instant: .now)
             Group {
                 if countsDown {
-                    Text(timerInterval: min(.now, date)...date, countsDown: true)
+                    Text(timerInterval: now...now.addingTimeInterval(value), countsDown: true)
                 } else {
                     Text(date, style: .timer)
                 }
             }
             .monospacedDigit()
             .accessibilityLabel(label)
-            .accessibilityValue(Self.spoken(abs(date.timeIntervalSinceNow)))
+            .accessibilityValue(Self.spoken(value))
         }
     }
 

@@ -1,5 +1,24 @@
 # Design decisions (ShadowCode 3.0 for Mac, milestone M1)
 
+## 3.0.2 Mac · Build 1307
+
+Use separate representations for an edited message and its recipient instructions. Preserve the exact objective. Prefer a complete matching attachment block, then recognize the list by its heading and file rows. Refuse ambiguous multiline edits before creating work. Message history alone cannot distinguish every typed list from a generated one.
+
+Delay creation of the room editor until its draft read succeeds. Keep Quick Chat independent. Retain a pending focus request through window attachment and respect the order of Find and message-field requests. Tests should exercise both directions of the shortcut sequence.
+
+## [Build 1301 · Evolution](../Shadowfetch-Review/22-EVOLUTION.md)
+
+For WAL handoff, keep SQL permissions restricted on a lock-compatible descriptor. Bind checked recipients through edits and verify the exact set at dispatch. Preserve the prior installation on abort.
+
+
+## 27 December 2026 · Build 1300 review
+
+Group a draft body and its file references in a single transaction. If a writer is already running, use a savepoint to preserve unrelated edits. Compare the complete saved row with an exactly representable test time. Bind a picked participant to its ID. Ask for confirmation if names in the text would widen the audience, and check the roster at dispatch. Determine prompt eligibility before limiting history. Preserve visible revision neighbors and fetch interruption state without relying on the first 200 completed tasks.
+
+Commit the starter draft with the first room. Protect historical senders from stale profile saves. Use temporary access for checks on a new local profile and confirm durable storage on connection. Account cleanup must preserve live events and pending retries. Give a standalone Markdown link a native control with the same opening policy. Keep diagnostic previews scoped to their originating view. The [correction log](../Shadowfetch-Review/15-CORRECTION-LOG.md) distinguishes proposed changes from measured behavior.
+
+[25 December 2026 · Adversarial board](BOARD_2026-12-25.md) · The storage layer owns temporary files and retirement timing. A page ceiling and repeated-token guard terminate unbounded project discovery. The bridge saves the effective event mode. Invalid build arguments stop before signing identity selection. Older unmarked partial files are left alone. This trades possible disk use for protection of unrelated data.
+
 [R28](CRUCIBLE_R28.md) · Capture the owning turn before suspension. Recheck its identity before requesting permission and dispatch. Index original tasks by correlation while preserving order and excluding revisions.
 
 [Crucible R23](CRUCIBLE_2026-12-20_R23.md) · Reserve the longest matching name before excluding slash and backslash paths. This keeps a shorter participant name from matching part of a multiword path. Explicit selections still apply.
@@ -951,3 +970,133 @@ gets the person's real library, settings and saved keys.
   else from the environment (tried with an app name that does not exist).
 
 [R27](CRUCIBLE_R27.md) · Trim Grok Bot text before accepting completion. An attachment alone can complete the task.
+
+## 26 December 2026 UTC · Recovery, connections and user intent
+
+At `fa5d9d87` recovery validates a private copy and tracks SQLite companions with the primary file. Later failures in [record 16](../Shadowfetch-Review/16-REGRESSION-REPORT.md) show why a healthy primary file alone cannot identify the latest committed content. At `194ddf2e`, compare the observed log boundaries with the SQLite checkpoint on a private copy. Preserve ambiguous input for recovery.
+
+At `1d8d4351` a new bridge grant requires fresh project selection. Repeating a server address cannot identify the previous account. Publish a complete listing before advancing the cursor. At `43f856fe` Back and deselection retire outstanding setup checks. Treat a quoted value cut at an escape as private through the end of that line.
+
+### 26 December 2026 · Handing off a library
+
+Quit has one owner. Wait for in-flight session closures before cleaning profiles. Settle partial text, tasks and approvals in one transaction. An interactive retry happens after agents stop, with pending reply bodies retained. Leave the interrupted-run marker in place if the user declines. Drain the idle checkpointer and retire the original writer while holding the library lock. A read-only replacement preserves inspection of a closed store.
+
+On the test Mac, an ordinary SQLite close can leave a 32 KiB shared-memory index and an empty write-ahead log. Removing the log alone made a later read fail with SQLite status 14. At final close, let SQLite switch to a standalone main database when possible. A blocked switch preserves the log for active readers. The next writer enables WAL as usual. Never remove these files by hand. Keep the lock with the writer on a failed read-only reopen.
+
+### 26 December 2026 · Ownership during agent startup
+
+Register a launch before awaiting teardown of its predecessor. Stop joins the existing cleanup and cancels the pending launch, including its logger. An old close identifies the specific endpoint it acquired. A profile path alone can identify a different process by then. Quit cancels active connection checks and joins both openings and closings before relinquishing library ownership.
+
+Count time spent waiting for an idle checkpoint toward the bounded retry interval. Preserve the half-second idle floor and four-second cap. The automatic five-second drain assertion is unchanged. Exercise interruption by exiting a locked synthetic child. Keeping two writers alive does not represent a process exit.
+
+### 26 December 2026 · Protecting a busy agent profile
+
+A profile can be busy even when no session is cached. Keep a count across opens, closes and checks. The last user handles deferred cleanup if no room still owns a session. A new opener waits for a cleanup already in progress. Refuse folder deletion while busy, reserve the profile during deletion and leave its agent registered if quit takes over before removal.
+
+Each routine stream cancels only its own worker. Reject cancellation at dispatch, admission and transport boundaries and join the worker on close. A remote service may still finish an accepted request. Cancel wizard tasks when the sheet closes and ignore obsolete results before publishing or announcing them.
+
+### 26 December 2026 · Agent removal and cancellation
+
+Both removal choices revoke the agent connection. Reserve the profile for either choice, and let the person stop an active task or finish its check before removal. Only explicit folder deletion removes files. Include replacement executable discovery in quit cancellation because version detection can run a subprocess. Wake its existing stop task and await exit before releasing library ownership. Enforce the byte limit at the newline as well as on an unfinished record.
+
+### 26 December 2026 · Recheck the program before opening a room
+
+Take the effective command grant when entering the session lookup. After any earlier room cleanup, recheck participation, branch, program, model and permissions before preparing credentials. Validate again after tool reservation and before the prompt. A conflict releases the reservation without labelling the agent broken. Keep instruction edits for future requests. Apply launch and connection check results on the store actor only if the original program, model and last successful check still match.
+
+### 26 December 2026 · Mac build 1284 · Changes to room activity
+
+The queue, status strip and routing index still update when tasks change. The Stop button and the message actions observe a separate Boolean that changes only when the room gains or loses actionable work. Waiting turns must not trigger repeated updates to an unchanged command state. Exercise all task states and clearing the selection.
+
+The optional room probe measures the original main-actor interval, including dispatch, persistence and resumption. Trace only fixed event names, timings, counts and ordinals. Check the ordered display model and stream delivery after the timer. A model update does not prove that a frame was presented. Keep the test-only exit trace off unless explicitly selected. Restore the window's event method before releasing each simulated click handler.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1285
+
+An approval key is a navigation command while the card is covered. It reveals the card and leaves the decision pending. A second intentional command can answer it. A denial-only request explains the restriction. The review sheet shows who asked and which room owns the request.
+
+The inspector has a focusable SwiftUI close button. AppKit holds the draft and selection, so the overlay remembers its window and previous editor. For an offscreen native push button the harness invokes its enabled command once. A false accessibility return after actual delivery must never trigger another click. SwiftUI controls still receive accessibility presses. Separate tests send pointer and keyboard events.
+
+Each coordinator observer owns up to 256 pending entries and a single wake signal. Keep independent invalidations in order and coalesce only replaceable snapshots. Discard a superseded stream body under pressure only if that reply has a newer body. A lost room update requests recovery from current state, including the displayed room, Quick Chat and background plans. Reconciliation does not erase the loss counter.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1286
+
+Pending global state is bounded by ten distinct kinds, separate from 256 ordinary queue entries. A delayed change advances as the observer reads. New warnings cannot eject it again. A lost project memory change needs one re-read of the project on screen. Complete snapshots of model status and queue position keep only the newest value. A forced loss still appears in the room probe.
+
+Track actual plan and reply deliveries during each overflow read. Comparing the values misses a change from one plan to another and back, including a clear. An older task may also finish outside the most recent 200 completed tasks. On overflow forget obsolete progress for unseen agent and room pairs. When the room opens, consult its own task page once. A live event supersedes that delayed lookup.
+
+A visible single edit keeps its author, and duplicate or ambiguous names include their position. Use the stored decision for the banner and spoken text. The three leading time-sensitive announcements keep priority. If a direct result would have been reduced to a count, preserve the most recent one in the same announcement.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1287
+
+A newer submission can finish earlier. When rebuilding each agent's plan after a missed event, prefer an active task. For two candidates in the same activity state use dispatch time, falling back to creation for records without that field. Preserve store order for ties. An empty plan on the winning task removes the previous plan. Live plan events during a delayed read keep their existing priority.
+
+The contributor names are necessary to understand whose proposal won. Use the same native caption ink for them as for the result. The existing size, order, command and focus target are unchanged.
+
+Opening a database after a clean exit still saves the running marker before continuing. Keeping its journal format between launches changed the cost of entering WAL by less than a millisecond at the median in a simplified trial. It did not improve the first write. No additional writes, altered synchronization or deferred protection were adopted.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1288
+
+The task page is ordered by submission. Its oldest item cannot establish the latest dispatch after a pause. Keep all live work. On overflow, treat the completed part of a full global page as inconclusive and defer recovery of background agents until their room opens. A complete room page still suffices.
+
+For a full room page during repair, rank task keys on the display reader. Prefer running and awaiting-approval tasks. Compare dispatch time, with creation time and row order as stable tie breakers. Decode just the winning record per agent, including a dispatched record whose plan is empty. Preserve ordinary task list limits. The supplementary query is outside the regular refresh path. An event received during a read takes priority.
+
+Use the existing hint ink for all inspector section headings so the native header trait, icon and grouping stay consistent.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1289
+
+SC26-83. The framework may measure a closed inspector. Condition its contents on the first request, keeping the width, opening preference, compact overlay, focus handling and subsequent panel lifetime intact. Retain a per-window flag so switching rooms does not substitute another window’s preferences. Leave the original message editor and stable scroll anchor in place. Neither experiment established enough benefit to justify altering editing or scrolling behavior.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1290
+
+SC26-84. A utility worker can outlive the main actor’s measurement interval. Record active worker identities under the same lock used for event capture and include each boundary’s count. Keep the raw begin and end events separate from the active set. A missing endpoint without a matching snapshot remains an invalid trace. Do not force a synchronous database copy, sleep, relax the 90-second process timeout or manufacture a final event.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1291
+
+SC26-85. Retain both queue arrangements, all native controls and the existing task identity. Supply the complete task value to an equatable row. Its comparisons include the task ID, state, turn budget, owner, branch and objective. Keep the model reads on the child. SwiftUI can update an agent name, model position or branch without waiting for a new task value. This avoids caching a display string or an action tied to a position in the queue.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1292
+
+SC26-86. Bake the harness-selected private socket directory into the Unix debug binaries that need to communicate, including children started with a cleared environment. A runtime value cannot redirect the endpoint. Reject a mismatch, an unconfigured build given a test root, an alias, a directory that does not exist, inadequate permissions or a path too long for the socket. Ordinary unconfigured builds retain the normal endpoint. The optimized legacy desktop omits the test route.
+
+SC26-87. The real-process tests on macOS now query the kernel for resident memory and descriptors and check that a process exists before testing its death. Linux retains its process filesystem with explicit errors. An unreadable sample, invalid PID or a possibly truncated list fails the relevant check. Descriptor counts refer to the entire process. An isolated process owns the attach and close loop.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1293
+
+SC26-91. Preserve task ID as the row identity. Include position in row equality and use it in multi-task accessibility labels. A single task retains its shorter wording.
+
+SC26-92. Compare each existing restore target against the safety copy before installation. Use exclusive adjacent staging files, roll back in reverse order and report every failed recovery. Install SQLite last. Preserve a recovery directory through the database swap so a missing journal cannot silently become a new writable database. Inspect the previous backup and the recovery directory together before reopening. An unmatched journal must never be discarded to clear a warning.
+
+SC26-93. A failed C compilation now fails the relay test. Linux keeps atomic close-on-exec socket creation. Other Unix hosts set close-on-exec on the single-threaded path before any fork. Confirm the command marker remains absent in both refusal cases.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1294
+
+A room with up to 512 tasks can read its committed rows on the writer while another room has a long history. A paused burst can extend one short global list, up to 512 new rows and 1,024 total. Compare row IDs, state, ordering, task updates and the SQLite data version. A mismatch discards the optimization. Do not defer checkpoints to meet the deadline. Cold long reads keep the separate display connection.
+
+Each group of 32 Markdown blocks owns its views so retaining a slice cannot pin earlier complete arrays. Compare the actual code display state, including UTF-8 length, and verify the ordered accessibility text through changes at a group boundary. Measure idle work separately after the original assertions.
+
+On quit, retire setup first, wait for checks and confirm that no agent record exists before discarding unconnected credentials. Drain startup before shutting down services and releasing the library lock. Sync all directories containing newly backed-up files before writing the manifest and sync its parent before using the backup. During profile restore, if syncing a renamed file's directory fails, roll back that file and the earlier swaps. The database still commits last with its own recovery directory.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1295
+
+Cancel an unfinished local listener as soon as quit begins. The coordinator still waits for startup to settle before releasing the library. Stop waiting after ten seconds if the listener provides no terminal update. Only the current listener can publish a port or accept work. A later start can retry without inheriting the failed listener.
+
+When using the default backup folder, also sync the directory containing its entry. Do this even on retry because a previous failed attempt can leave the folder present. A failure stops the operation before live data can be replaced.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1296
+
+Scan a bounded UTF-8 buffer for line feeds. A line feed cannot occur within a multibyte character. Keep empty lines, NULs and the last segment, even after a final newline. Carriage returns and unavailable storage use Foundation splitting to preserve existing behavior. Each line owns its text. No pointer or slice escapes.
+
+Changing group boundaries and hoisting the link handler each left a failing timing case. Keep the view hierarchy and link policy unchanged. Separate profiling from acceptance measurements because sampling changed observed costs.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1297
+
+Connect to loopback and read the actual temporary file with the normal clock. Advance Tokio time only after the client has written all three expected bytes. Keep the peer connected and the same download future alive. Bound the expected wait from before the last poll and after the file check so a slow disk read cannot move both deadlines. Preserve the real 60-second rule, the test identity and the existing platform selection.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1298
+
+A job can be running while its first request is still in transit. The ownership tests now wait up to four seconds for the local model to capture the exact foreground prompt. Both jobs must be queued before dropping the owner. The delayed server handles one connection at a time, so also check the terminal request count of each cancelled job. Preserve the original four-second cancellation limit and verify the foreground job stays alive.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1299
+
+The app can revisit a paused room just as its message and task lists cross 512 rows. For a complete, all-paused queue, reuse only the verified, fully materialized task snapshot in its original order. Check the connection's change counter and data version. A global list with completed work can omit older tasks from a particular room, so it is ineligible.
+
+For this case read the committed conversation directly on the writer within one read transaction, up to 1,024 rows and 1 MiB of message bodies, artifact links and mentions. Longer or unverified reads use the display connection. The primary connection detects external commits and invalidates both readers’ incremental histories. A local append still decodes just the new row for a short room.

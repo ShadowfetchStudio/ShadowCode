@@ -1,3 +1,276 @@
+# Build 1299 · Support · Initial independent review, 27 December 2026
+
+Sophia Mitchell gave **70/100** and withheld approval. The independently delivered Markdown is reproduced below with trailing whitespace removed. The original is preserved under board97/reviews/sc1299-v1/10/ with SHA-256 `1ec6ea539efa52f5b0eb56501465975be5acc3d22e4a0d15009f6f684a71176b`. Each assessment covers the evidence available when the reviewer signed off.
+
+# ShadowCode 3.0.2 (1299) · Independent customer support review
+
+**Sophia Mitchell · Role 10 · Initial round · 27 December 2026 · Private**
+
+## Executive summary
+
+**BLOCKED · 70/100 raw.** A newcomer can skip setup, recover from a failed download and open a room with an unsent starter. The strongest saved evidence is recovery after an interruption. All 80 room reopenings preserved the expected queue state. Those trials do not establish what happens after room deletion. A separate startup path can permanently remove a recently deleted conversation before the advertised 30 seconds expire.
+
+Before an account test sends a message, explain the possible cost and let the user decline. Also protect the Undo deadline through restart, describe external permissions accurately, make incomplete cleanup visible and correct both portable support routes before acceptance. No actual bill, private disclosure, unauthorized edit or customer loss was observed. The findings below distinguish code behavior from possible consequences.
+
+| Frozen check | Raw / 20 | Why |
+| --- | ---: | --- |
+| First success | 16 | The shipped-style log at lines 745–757 and 887–897 supports choice, reply gating, a draft starter, low-memory guidance and a retry. The saved five-job test uses test agents. Portable ModelSetup exercised eleven component cases (UI log 107). First independent success in the packaged app and native portable clients remains unmeasured. |
+| Accurate settings and consent | 12 | Settings rollback and inherited command explanations have direct fixture evidence (shipped-style 881–885, 901). OnboardingModel.swift 142–151, 205–212 and 314–317 reaches a Grok test without the cost decision shown in AddAgentWizard.swift 344–360. Models.swift 148–159 and AgentsView.swift 237–250 overstate Read only for an external routine. See CX01–02. |
+| Recovery and cancellation | 14 | The 80 room reopens, shipped queue log 7–18 and named log 37,63 support cancellation, restore failure and saved drafts. The deletion warning omits the restart boundary and paused work. Existing Grok Bot profiles cannot take the suggested replacement-key step. See CX03, CX04 and CX09. |
+| Export and removal | 14 | The long JSON test (export log 6, RoomLifecycleTests.swift 315–327), ordered writes and failed saves (shipped-style 338–342), transcript scope (741) and removal choices (917) support partial credit. Coordinator.swift 844–855 discards cleanup errors, and bundled Help 49–54 omits the separate preferences store. See CX05–06. |
+| Help and escalation | 14 | Mac Help, local link checks and build-labelled diagnostic previews have evidence at shipped-style 346–367 and 925–927. The portable About page asks for a raw log, and diagnostic_export.rs 170–185 understates what leaves in a saved file despite exact preview. Live handoff was not checked. See CX07–08. |
+
+**Deductions in rubric order**
+
+- First success −4. No packaged clean Mac through genuine first reply (2), portable native first run (1), or unassisted new and returning customer observations (1).
+- Accurate settings and consent −8. Missing first-run cost decision CX01 (4), misleading external Read only CX02 (3), no independent live provider permissions check (1).
+- Recovery and cancellation −6. Early loss of Undo CX03 (3), paused cancellation warning CX04 (1), routine repair dead end CX09 (1), live interruption and remote stop consequences unverified (1).
+- Export and removal −6. Silent credential cleanup errors CX05 (3), incomplete bundled reset instructions CX06 (1), no clean uninstall and reinstall with residual checks on Mac (1) or portable systems (1).
+- Help and escalation −6. Raw log advice CX07 (3), inaccurate diagnostics scope CX08 (2), hosted ordinary and private routes unverified (1).
+
+Each check carries its own 20-point cap. Missing observations earned no credit. No other role, previous version, proposed correction or release score contributes to this judgment.
+
+## What I verified
+
+The private candidate on `review/board97-sc` was clean. My read-only checks matched the commit, both supplied hashes and all six file references in `evidence/endurance/scq07-freeze/freeze.json`. The archive contains the test application, with version 3.0.2, build 1299, and identifier `com.shadowfetch.shadowcode.test`. I read the archive in memory and compared the help bytes directly to source. The archive receipt describes an ad hoc signature.
+
+| Item | Identifier |
+| --- | --- |
+| Commit | `6f5e79574318a3016e974d0062c5f4f386e1cabd` |
+| Test archive SHA-256 | `f4335dc09d1c5c49c0e4ac93eb1c157fe46fa42969605ef7d5f54b3631f251ec` |
+| Frozen rubric SHA-256 | `17a80d9ec6c8e209dc225c947ebc209cd474c72684c28217f5ed841c8d92ee64` |
+| Archived executable SHA-256 | `704a7bc9b3877398234825e3c44d8656d4a081e3345f64da0aa2f7ead19f9484` |
+| Archived Help.html SHA-256 | `6a29bd943e8a39c9a74da1fc54c8977dced33f597fa12e90f762e0603e305b06` |
+
+Product paths below are relative to `projects/shadowcode-board97`. **App** means `macos/Sources/ShadowCodeApp`, **Kit** means `macos/Sources/ShadowCodeKit`. Test names refer to `macos/Tests`. Saved log references use `evidence/sc/runs/<run>/stdout.log` under board97. **S** is `opt-scq07-sc-shots`. **UI** and **Rust** are `sc_6f5e7957_f433_001-ui` and `sc_6f5e7957_f433_001-legacy`. The attached JSON pins the board files.
+
+### Independent replay and limits
+
+- **Source tests.** I checked the stamped and focused summaries against the receipts and rehashed the listed files for the runs used. S lines 826, 863, 1002 and 1016 separate the 318 executed identities from two skips among 320. The two skipped methods have separate Release results in `opt-scq07-sc-bench` lines 73 and 101. The focused set lists 38 executions of 34 distinct methods. I did not add overlapping test counts or treat 1,165 discovered tests as completed.
+- **Room evidence.** I compared the executable digest and commit in each of the 22 named trials under `evidence/sc/room/scq07-{q,m,r}` to the archive and checkout. I rehashed the trial results, run logs and listed artifacts, checked every cycle's accepted, returned, queued and visible counts, order, errors and duplicates, then read the final verification line in each reopen log. Saved host metadata identifies arm64 macOS 27.3.1. This was a test probe with controlled work.
+
+| Saved series | Sends | Cancel then Quit | Forced stops | Reopens | Sends over 50 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| q · 3 trials | 6,900 | 15 | 15 | 30 | 0 |
+| m · 16 variants | 7,360 | 16 | 16 | 32 | 2 |
+| r · 3 history sizes | 4,140 | 9 | 9 | 18 | 1 |
+
+All 80 cycles recorded 230 ordered sends, no duplicates and matching counts. Each reopen recorded 230 paused, one interrupted, zero outstanding approvals and zero probe writes. For example, `scq07-q-1/room-_2jjwu6u-quit.log` lines 7–9 and its paired verification log line 2 capture both choices and the outcome. This verifies state on reopening, with no claim that paused items subsequently completed. The 40 Cancel clicks refer to cancellation of quitting.
+
+My first replay stopped on an assumption that every completed trial met its time limit. I separated timing from correctness and replayed the full set. The first send of a kill cycle took 426.372042, 208.731542 and 81.151417 ms in `scq07-m-lwiu/run.log` line 33, `scq07-m-lwit/run.log` line 35 and `scq07-r-1000/run.log` line 115 respectively. The m and r series both report `all_within_limit=false`. The separate 500-item queue fixture also logged 98.202292 ms at index 273 (`opt-scq07-sc-queue` line 7). These observations do not establish a dropped submission or a customer-visible freeze.
+
+- **Images.** S plan lines 17 and 56–57 identify the control-style run and two destinations. The 139 general shots and 20 setup shots agree with the stamped counts. I viewed 11 files whose modification times fell within the run. The list below gives observed SHA-256 prefixes. I found no image-by-image digest binding in the run receipt, so these support the visual walkthrough only. They depict fixtures. For instance, `SetupSnapshotTests.swift` lines 27–36 assigns download progress directly. The missing Cancel button in that image is insufficient proof of a broken live control. App `Model/AppModel.swift` lines 1567–1598 requires a tracked transfer, and App `Views/OnboardingView.swift` lines 285–294 uses that condition.
+- **Portable evidence.** UI lines 18, 38, 107, 147, 162 and 202–203 report component tests and 870 passes across 154 files. I summed 95 Rust suite summaries to 1,522 passes, zero failures and 20 ignored. The separately completed built-UI probe is a project cleanup test, as its log lines 136–142 show. It cannot demonstrate a Windows or Linux customer session. No incomplete core run was credited.
+
+| Setup fixture PNG | Digest prefix | Other fixture PNG | Digest prefix |
+| --- | --- | --- | --- |
+| setup-connect-8gb | 73302f8f7f70 | setup-choose-compact-light | 53f66f1ceb70 |
+| setup-connect-failed | 161f9cf12ade | setup-room-compact-dark | 5933d46598b6 |
+| setup-model-downloading | 128159d9eb93 | failure-compact-light | 4bbcda57fa21 |
+| settings-privacy | 57a4667d0adf | inbox-failure-compact-dark | cdcc332f164a |
+| settings-permissions | 572c57c5e3cb | room-conflict-resolved-inspector-compact-light | 32fad029a827 |
+| profile-needs-attention | 1c9fb20b2610 | | |
+
+## Customer walkthrough
+
+I followed the controls in source and the saved states. I did not operate a live installation.
+
+1. **Start and return.** A clean Mac with no agents or rooms opens setup. Skip Setup leaves a route back through File → Set Up Agents or the Agents toolbar. An 8 GB fixture explains insufficient memory and offers Back or Continue. The failed model fixture offers Download Again with size, source and license visible. After a reply check the first room receives connected agents and a draft. The starter waits for Send. See App `Model/AppModel.swift` 560–565, `ShadowCodeScene.swift` 302–309, `Views/AgentsView.swift` 27–35 and `Model/OnboardingModel.swift` 375–400. S 327–335 covers five new and returning jobs, including overlapping edits and isolated failure. `ShadowCodeAppTests/CrucibleR6AppTests.swift` 31–107 and 140–200 use controlled agents and a model relaunch. Their seconds do not measure a person's time to success.
+2. **Understand permission and cost.** Settings shows a 15-minute default and explicitly warns that Hermes commands may run without asking. Agent overrides and changes on the next turn are explained. The privacy screen separates local inference from network use. See App `Views/SettingsView.swift` 301–334 and 349–354, S 881–885 and 901. Onboarding and externally controlled routines create the exceptions in CX01 and CX02.
+3. **Get unstuck.** A missing local program has Check Again and Locate. A failed task in Inbox names the room and offers Open Room, Retry and Dismiss. The inspector retains conflict Undo after the banner closes. Paused work has Resume or Cancel. Active work has Stop. The recovery banner warns that interrupted agents may have acted. See App `Views/ActivityInboxMemory.swift` 200–225 and 621–650, S 528–540, 719, 767–771 and 907–917. `scq07-queue-shipped` 7–18 identifies stopping the second matching prompt. `scq07-named` 25–29, 37 and 63 covers rollback, retained Undo and a rejected backup. `opt-scq07-sc-stress` 77–83 records 565 rooms, 1,695 turns and 142 undos, with a separate gateway trial ending at zero active and waiting. Stopping the Grok Bot wait can leave its remote run working (Kit `Adapters/GrokBot/GrokBotSession.swift` 99–104 and Help 22).
+4. **Save and leave.** Room → Export offers Markdown and JSON. Help 27–29 covers earlier edits, excluded drafts and attachments, incomplete replies and checking sensitive content. Kit `Domain/RoomExporter.swift` 23–31 and 58–84 includes project name, purpose, instructions and message bodies. App `Model/FileExports.swift` 13–56 orders saves and waits at quit. The 100,001-row fixture checks JSON order, count and endpoints. Large Markdown export remains unverified. Project removal is irreversible and distinct from room Undo. S 536–538 checks both retaining the project folder and blocking removal while busy. Guide 120–129 covers shared 2.x data and external results.
+5. **Escalate.** On Mac, Settings → Privacy & Storage → Export Diagnostics opens the text for review. The Save path captures that text, keeps a failed preview open and reports errors. Help → Report a Problem points to the README support section. It requests build, OS and steps and warns that issues are public. The security policy directs sensitive details to a private channel and gives a contact-only fallback. See App `Views/SettingsView.swift` 389–405 and 418–460, `ShadowCodeScene.swift` 266–285 and 376–384, `README.md` 130–139 and `SECURITY.md` 3–13, 65–71. `HelpDocumentsTests.swift` 28–52 checks local anchors and selected phrases. The hosted pages were not contacted.
+6. **Portable 2.x.** ModelSetup offers a local download, OpenRouter or subscription and a skip path. The component tests cover offline mode, insufficient memory and disk, interrupted transfer, Resume and Delete (`ui/src/components/ModelSetup.tsx` 17–64 and 153–160, corresponding tests 53–184 and 299 onward). FailureHelp filters unavailable actions and prevents a second retry while sending (`ui/src/components/FailureHelp.tsx` 8–50 and its tests 7–45). A frustrated user can reach two different support files through About and Health. CX07 and CX08 explain why that distinction matters.
+
+## Confirmed findings and fresh adverse cases
+
+Each finding is confirmed at the source or document level. The steps are for isolated reproduction. I executed the static comparisons and the two in-memory SELECT exercises described below. I did not run these scenarios in the product. Severity reflects the potential consequence and the safeguards already present.
+
+### CX01 · P2 medium · Account consent during Mac setup
+
+**Steps and expected behavior.** With an installed, signed-in Grok Build and no existing connection, select Grok in first setup. Press Continue. Repeat through Add Agent and the profile's Check Again. Before the potentially metered step, expect a separate choice to send one test message with the account or decline.
+
+**Actual and impact.** The first-run choice says the agent uses a subscription. Continue enters Connect and iterates the selection. For a ready Grok it reaches the standard reply check and fixed prompt. Check Again can repeat it. The other two paths explicitly describe possible plan usage and confirm first. I verified that difference in the source. The user selected Grok, but can spend usage while expecting to advance to another screen. The starter draft is separate. No project content or actual charge is alleged.
+
+**Cause and evidence.** App `Views/OnboardingView.swift` 64–76, 111–117, 334 and 389–407, `Model/OnboardingModel.swift` 142–151, 205–212, 245–247 and 280–324. Kit `Coordinator/Coordinator.swift` 775–796, `Adapters/OtherAdapters.swift` 3–12, 37 and 71–73 and `Adapters/HermesAdapter.swift` 215–243. Compare App `Views/AddAgentWizard.swift` 344–360 and `Views/AgentsView.swift` 302–306 and 336–340. S 751 covers sign-in with a scripted adapter. The chooser screenshot shows an uninstalled tile, so it cannot establish a paid transaction.
+
+**Correction and verification.** Reuse the account confirmation on first send and each retry. Declining should leave local setup available. With a counting stand-in test Return, mixed selections, Back, Skip, a late connection, retry and double activation. Require zero prompts before consent and exactly one after each confirmation.
+
+### CX02 · P2 medium · External routine permissions
+
+**Steps and expected behavior.** Open a connected Grok Bot profile, change Supervised to Read only and review what remains visible. Expect the limits of ShadowCode's control to stay clear.
+
+**Actual and impact.** The Supervised explanation says the external app controls permissions. Read only replaces it with the generic assurance that every change request is denied and listed in Activity. The second external-permissions note disappears. A user could rely on that setting to prevent external actions. The routine receives an objective and file delivery instructions. The separate Grok Bot setup recommends Ask every time. No external write or bypass was tested.
+
+**Cause and evidence.** App `Views/AgentsView.swift` 15, 52, 237–250 and 387–396 offers both modes. Kit `Domain/Models.swift` 123–124 and 148–159 branches by agent only in Supervised. Kit `Coordinator/Coordinator.swift` 663–687, 927–936 and 2425–2431 limits commands and handles permission requests it receives. Kit `Adapters/GrokBot/GrokBotAdapter.swift` 17–21, 63–71 and 119–133 has no such approval mechanism. `GrokBotSession.swift` 36–55, 77–93 and 135–140 constructs the external task. App `Views/GrokBotSetupView.swift` 51–55 explains the external decision.
+
+**Correction and verification.** Show externally managed permissions persistently. Disable unsupported controls or explicitly describe their limited scope. Test both modes, existing saved profiles, keyboard and spoken labels with a fixture routine. Confirm no change to the external app is implied.
+
+### CX03 · P2 medium · Room Undo can expire on restart
+
+**Steps and expected behavior.** Delete a disposable room containing a saved conversation and draft. Quit at five seconds and reopen before thirty. The confirmation promises 30 seconds of Undo. Expect recovery for the remaining time or an explicit warning before deletion that quitting ends the window.
+
+**Actual and impact.** The Undo list starts empty on launch. Startup immediately requests a purge of all marked rooms. The successful purge path removes even a five-second-old room, including its history, before the stated deadline. The user confirmed deletion, but an accidental choice may become irreversible sooner than disclosed. Project files are separate.
+
+**Cause and evidence.** App `Views/SidebarView.swift` 105–116 and 255–270, `Model/AppModel.swift` 281–284, 544 and 1485–1525, `ShadowCodeScene.swift` 311–314. Kit `Coordinator/Coordinator.swift` 190–203, 550–578 and 589–595, `Persistence/Store.swift` 301–305 and 832–866. I ran the SELECT from line 857 on a read-only SQLite CTE with a deletion at t=100 and an undeleted control. At t=105 the normal cutoff 75 returned due=0. A future cutoff representing the startup branch returned due=1. The control was excluded both times. This isolated the predicate. No files were removed. `ShadowCodeKitTests/RoomLifecycleTests.swift` 126–147 tests explicit purge. S 530, 719 and 737 address live-session Undo.
+
+**Correction and verification.** Persist and restore unexpired deletion records, retaining the original deadline. If Undo must end on quit, disclose this at deletion and before quitting. Test a restart at 5 and 29 seconds, expiry after 30, a forced exit, clock changes and two successive deletions. Verify conversation, drafts and unrelated project files.
+
+### CX04 · P3 low · Paused tasks disappear from the cancellation warning
+
+**Steps and expected behavior.** Delete a room with two paused tasks and no queued work, then undo. Expect the dialog to explain that two held tasks will be cancelled and whether Undo restores them.
+
+**Actual and impact.** The total includes the tasks. The count driving the specific waiting-work warning considers only queued tasks. Deletion cancels both paused and queued work. Undo clears the deletion marker without reversing those cancellations. A user looking for Resume may instead need Retry.
+
+**Cause and evidence.** I ran the grouped SELECT in Kit `Persistence/Store.swift` 812 on two synthetic paused rows. It returned one paused group with count 2. Lines 813–823 never increment the queued count for it. See also 844–847, 1297–1299 and 1328–1334, Kit `Domain/Models.swift` 436–442, `Coordinator/Coordinator.swift` 566–568 and 582–585, App `Views/SidebarView.swift` 263–268 and `Views/ActivityInboxMemory.swift` 211–222.
+
+**Correction and verification.** State counts and post-Undo consequences for both states. Exercise paused-only, queued-only and mixed rooms. Ensure Undo never dispatches work automatically.
+
+### CX05 · P2 medium · Incomplete agent cleanup is silent
+
+**Steps and expected behavior.** In a fixture, remove an idle agent with either folder choice while its secret store refuses deletion. Expect a partial-completion message and a safe retry for residual local items.
+
+**Actual and impact.** The database disconnect happens first. Routine key deletion, webhook setting removal and gateway revocation errors are discarded. Folder errors have their own user-facing failure. A stored item can remain without a warning once the agent row is hidden. The gateway clears its in-memory token first, and the active-agent query excludes removed rows. This finding concerns residual data. I found no evidence of continued gateway access. No real credential was inspected.
+
+**Cause and evidence.** App `Views/AgentsView.swift` 296–301 and 359–362, Kit `Coordinator/Coordinator.swift` 200–202 and 840–864, `Inference/Gateway.swift` 361–370, `Security/Keychain.swift` 62–65 and `Persistence/Store.swift` 596–607 and 649–654. S 917 covers folder choices. `ShadowCodeKitTests/GrokBotTests.swift` 403–405 checks successful deletion only. Error propagation was traced statically.
+
+**Correction and verification.** Keep the agent disconnected. Report incomplete cleanup without displaying values and retain an idempotent retry. With a throwing fake store, fail each cleanup separately, repeat after restart, then verify cleanup and continued disconnection for both folder choices.
+
+### CX06 · P3 low · Offline removal guidance omits preferences
+
+**Steps and expected behavior.** Compare Remove ShadowCode in the archived Help with the README and user guide after changing appearance and the Quick Chat shortcut. Expect consistent instructions about retained settings.
+
+**Actual and impact.** Help tells the reader to remove the application support folder to remove settings. Both longer guides identify a separate preferences file. A user following only Help can retain preferences they expected to reset.
+
+**Cause and evidence.** I compared the archived and source `macos/Resources/Help.html` 49–54 byte for byte, then checked `README.md` 141–150 and `docs/USER_GUIDE.md` 124–129. App `Views/SettingsView.swift` 95–111 and `Views/Companion.swift` 212–220 use defaults. `ShadowCodeAppTests/HelpDocumentsTests.swift` 45–52 checks the support folder but omits preferences. No uninstall was performed.
+
+**Correction and verification.** Include optional preferences reset in packaged Help, distinguish the exact app edition and retain the shared-history warning. Compare the shipped help against both guides and test removal and reinstallation in a disposable profile while preserving separate editions.
+
+### CX07 · P2 medium · Portable reporting directs customers to attach a local log
+
+**Steps and expected behavior.** In 2.x, follow Settings → About → Report a problem after using a privately named local model. Expect a public-report warning, a previewed minimum diagnostic file and separate private reporting instructions.
+
+**Actual and impact.** Where native file picking is available, About recommends attaching the local log. The guide repeats this. The log filters secrets and abbreviates the home directory but retains fields such as model identifiers that the support export deliberately filters. A person following the directions could share private names. No file is automatically uploaded by these controls. I inspected source and saved test results only.
+
+**Cause and evidence.** `ui/src/components/settings/AboutPage.tsx` 180–202, `native/core/src/updates.rs` 852, `docs/USER_GUIDE.md` 1421–1427, `native/core/src/applog.rs` 107–117, 192–196, 215 and 231 and `native/core/src/service/diagnostic_export.rs` 29–59 and 275–335. Rust 15–19 and 508–511 cover filtering and projection. UI 18 records the About tests.
+
+**Correction and verification.** Route ordinary reports to the Health preview, describe residual content and public visibility and direct security details privately. Ask for reviewed excerpts only if needed. Test both links and wording with a synthetic local model name, including the native picker and remote variants.
+
+### CX08 · P2 medium · Portable diagnostics describe a narrower scope than the saved file
+
+**Steps and expected behavior.** After recent tasks, open Advanced → Health → Preview diagnostics export. Compare its description and the JSON scope with the included fields. Expect the description to name checks, recent runs and any filtered log excerpt before Save.
+
+**Actual and impact.** The scope says completed local Doctor statuses only. The projection adds run records and, for a local session, processed log lines. The preview exposes the text and the guide mentions these extras. The summary is still inaccurate for a person relying on it, including a recipient reading the exported file. The excerpt is processed, so the claim about omitting raw logs is not itself the defect.
+
+**Cause and evidence.** `native/core/src/service/inspection.rs` 371–386, `diagnostic_export.rs` in the same directory at 13–16, 62–89, 162–185 and 275–312, `ui/src/components/settings/AdvancedPanels.tsx` 485 and 512–545 and `HealthExport.test.tsx` 67–102. My static assertions matched both the scope literal and the fixture's three runs and nine lines. Rust 511 records that fixture passing. UI 147 records the preview tests. Remote access omits logs.
+
+**Correction and verification.** Generate the summary from the actual sections. State counts and permit a checks-only export. Assert agreement between preview, metadata and saved bytes for local, remote, empty and populated histories.
+
+### CX09 · P3 low · A rejected routine key has no replacement field in the profile
+
+**Steps and expected behavior.** Check an existing Grok Bot connection whose key has changed. After a refusal, expect a concrete way to replace the saved details for that agent or instructions for reconnecting without losing track of its rooms.
+
+**Actual and impact.** The 401/403 message asks the user to copy the key again. Check Again tests the saved configuration. The replacement fields exist in setup, which allocates a new agent ID. The existing profile offers no place to paste the replacement. Repeated checks cannot repair the saved value. No real refusal was generated.
+
+**Cause and evidence.** Kit `Adapters/GrokBot/GrokBotAdapter.swift` 101–115 and 183–186, `Coordinator/Coordinator.swift` 678–684 and 883–900. App `Views/AgentsView.swift` 166–171, 261–271 and 313–355, `Views/GrokBotSetupView.swift` 41–49, `Model/GrokBotSetupModel.swift` 19–23 and 68–98. `ShadowCodeKitTests/GrokBotTests.swift` 229–233 asserts refusal wording. S 757 covers creating a simulated routine.
+
+**Correction and verification.** Provide an explicit reconnect action tied to the same agent. Retain the prior configuration until a replacement passes, allow cancellation and explain any account usage. Simulate 401, cancel, retry and success. Verify the same room memberships and no secret in feedback.
+
+## Ten hypothetical one-star customer reviews
+
+These are fictional examples for planning support work. No customer supplied these words. They are not additional defect reports.
+
+| # | Hypothetical customer voice | Evidence-based prevention |
+| --- | --- | --- |
+| 1 | ★☆☆☆☆ “I pressed Continue to see the next screen. I didn't know that would use my Grok plan.” | Confirm the test recipient and possible cost before dispatch on setup and retry. See CX01. |
+| 2 | ★☆☆☆☆ “My Mac couldn't run the suggested model. I had no idea what I could finish without one.” | Keep the low-memory explanation and show the next available connection or a clear way back from the empty room. Verify on the 8 GB fixture and with a newcomer. See S 887–891 and OnboardingView 424–425. |
+| 3 | ★☆☆☆☆ “I picked Read only, so why was another app still asking to save files?” | Retain the external permission explanation in every mode and show where the real choice is made. See CX02. |
+| 4 | ★☆☆☆☆ “I reopened the app right away. My thirty seconds to undo were gone.” | Restore the remaining Undo time on startup and test an early restart. See CX03. |
+| 5 | ★☆☆☆☆ “Undo brought back my room, but I couldn't resume the messages I had paused.” | Count paused work in the confirmation and explain when Retry replaces Resume. See CX04. |
+| 6 | ★☆☆☆☆ “I stopped waiting and retried. Now I'm worried both jobs are still going.” | Put the remote-run warning beside Retry and direct the user to check Grok Bot first. See Help 22, GrokBotSession 99–104 and ActivityInboxMemory 218–222. |
+| 7 | ★☆☆☆☆ “Check Again kept refusing the key. I had a replacement and nowhere to paste it.” | Add same-agent reconnection and test replacement, cancellation and preservation of room membership. See CX09. |
+| 8 | ★☆☆☆☆ “I removed an agent and reset the app. I still don't know what was left behind.” | Show unresolved cleanup items and list optional preferences, shared history and external results separately in Help. See CX05–06. |
+| 9 | ★☆☆☆☆ “The app told me to attach a log. I spotted our private model name just before posting.” | Make the reviewed Health export the default suggestion and explain public visibility before sharing. See CX07. |
+| 10 | ★☆☆☆☆ “The file said checks only. Why were my recent runs listed?” | Label each included section and show actual counts before saving. See CX08. |
+
+## Unverified concerns and follow-up
+
+- **New and returning customers.** Observe unaided setup, a first useful response, interrupted send, recovery and export on a disposable installed copy. Record steps, mistakes and elapsed time. Exercise keyboard-only use and VoiceOver across the prompts. No live desktop, paid account, provider, real Keychain or public service was used for this review.
+- **Interruption and removal.** Verify remote cancellation boundaries, a real transfer with Cancel visible during verification, full-volume save recovery, both export formats on a large transcript and separate Mac and portable uninstall and reinstall. The stored tests do not prove a particular user's files survived or disappeared. A possible duplicate remote action after Retry remains a concern only.
+- **Evidence still needed.** My review cut was 16:29 UTC on 27 December. The live core directory lacked a completed result at inspection. I did not credit its partial log. Full regression, platform coverage, sustained endurance, resolution of the timing misses, provider and approval behavior, accessibility, hosted support links and distribution remain for the coordinator. No prior candidate or historical report fills those gaps.
+- **Judgment.** The relative deductions, the preference for a single support export route and the preference for preserving the Undo deadline across restarts are mine. No customer frequency or support-volume estimate is implied. The adverse cases need the independent tests above before any correction credit.
+
+**Initial recommendation — BLOCKED.** CX01, CX02, CX03, CX05, CX07 and CX08 are open P2 findings under the frozen rubric. Keep production paused. Preserve this submission for challenge, with any later reassessment recorded separately.
+
+---
+
+# ShadowCode · 25 December 2026 · Support · Sophia Mitchell
+
+The second pass appears first. A reviewer’s checkpoint may predate final reruns. Record 16 contains the final execution results. The central disposition in 13 resolves duplicate reports and supersedes interim statuses.
+
+# Sophia Mitchell · ShadowCode · Round 2
+
+**92/100, up from 80. VERIFICATION INCOMPLETE.** Same five 20-point criteria. First success 17→18 (inactive tiles), accurate settings and consent 13→18 (network and timeout qualifications), recovery and cancellation 15→18 (failed restore retry), export and removal 16→19 (both formats and notice), help and escalation 19→19 (public/private distinction retained).
+
+Independent check of the board worktree against 2b883589. I reran three BoardWorkflowTests from scratch/board25/sc/bridge/debug with an isolated home. All three passed and exited zero despite the runner's worker-exit trace. Logs sc-ui-check and sc-ui-shipped also record 7/7 each, both status zero. Paths below relative to macos.
+
+* SC-CX1 and SC-CX2 verified for bundled source. Resources/Help.html:31,44 distinguishes local computation from tool traffic and names the default, override and earlier termination. Tests/ShadowCodeAppTests/BoardWorkflowTests.swift:172 onward checks these topics and a five-minute override. **Residual P3** in README.md:52 of the repository. The 15-minute claim lacks “by default” despite the override. Align the README and check both documents.
+* SC-CX3 verified. Sources/ShadowCodeApp/Model/AppModel.swift:1185–1192 wires the warning to the panel. The same test confirms old and revised text and instructions in Markdown and JSON. Native save-panel legibility remains unchecked.
+* SC-CX4 verified for the reported failure. AppModel.swift:1292–1308 retains the pending deletion on throw and rejects duplicate operations. BoardWorkflowTests.swift:9–37 forces a failed update, retries and checks transcript, draft and the other pending room. Expiry at the 30-second boundary remains untested here.
+
+**Challenge to Charlotte Bennett.** SC-PROD-01 was valid. OnboardingView.swift:172 disables the tile and BoardWorkflowTests.swift:155–170 verifies hosted activation for four entries. This does not establish live VoiceOver discovery or speed to first reply. The original 19/20 trust judgment underweights local network and export expectations. Welcome still generalizes file approvals (OnboardingView.swift:97) while README.md:54–56 describes the optional command exception. Test comprehension before granting full credit. No live provider, speech or upgrade session.
+
+## Independent intake
+
+# Sophia Mitchell · Customer experience and support · ShadowCode
+
+## Executive summary and initial score
+
+**80/100 · VERIFICATION INCOMPLETE.** The Mac user can reopen setup, export a room and preview diagnostics. Help overstates local privacy and the save panel understates what a transcript contains. A failed room restore also loses the visible retry before the operation succeeds. Hold release.
+
+Fixed criteria for each review round, 20 points each, require independently usable paths and clear expectations. First success **17** (setup available again, new and existing projects behave differently). Accurate settings and consent **13** (contradictory help). Recovery and cancellation **15** (safe active-room guard, retry defect). Export and removal **16** (clear project confirmation, ambiguous save scope). Help and escalation **19** (offline help, public/private distinction and preview). Scores judge source evidence. Unknown tests earn no pass.
+
+## Areas inspected and evidence
+
+Static customer simulations at main 2b883589. Mac 3.x paths below are relative to macos/Sources unless stated. No app, external service, credential, installed profile or actual deletion used. No live tests claimed.
+
+* First run after skipping setup → File → Set Up Agents → Open Project Folder. ShadowCodeApp/ShadowCodeScene.swift:279–286 exposes both. ShadowCodeApp/Model/AppModel.swift:1230–1244 reopens an active room or creates one with all agents. docs/USER_GUIDE.md:7–15 distinguishes provider sign-in and local inference. README.md:3 advertises a free app. No first-party payment or cancellation journey identified. Provider costs and account closure remain external.
+* Participant leaves → rejected send → copy before closing. docs/USER_GUIDE.md:43–45 explains clipboard lifetime. Grok Bot cancellation leaves the remote run under provider control (lines 27–33). Verify actual sheets and clipboard on an isolated build.
+* Remove a project → inspect confirmation → cancel. ShadowCodeApp/Views/WorkspaceViews.swift:227–243 suppresses removal during active work. docs/USER_GUIDE.md:114–123 distinguishes irreversible history removal, files, preferences, Keychain and separately saved results.
+* Report a problem → preview diagnostics → save manually. ShadowCodeApp/Views/SettingsView.swift:389–400 warns about public reports. ShadowCodeApp/ShadowCodeScene.swift:243–261,353–362 routes help and reporting separately.
+
+## Confirmed deficiencies, corrections and required tests
+
+All open. Independent retest pending.
+
+* **SC-CX1 · P2 · Privacy expectations.** Compare bundled macos/Resources/Help.html:44 with ShadowCodeApp/Views/SettingsView.swift:349–352 and docs/USER_GUIDE.md:10. Local inference is described as keeping writing on the Mac even though tools and connected services can use the network. Scope that promise to inference and name the exceptions in Help. Check packaged Help against Settings for both local and provider-backed cases. This is conflicting advice, with no observed disclosure.
+* **SC-CX2 · P3 · Timeout guidance.** Set five minutes under Permissions and consult macos/Resources/Help.html:31. It states 15 minutes as a rule. ShadowCodeApp/Views/SettingsView.swift:304–315 offers five intervals and ShadowCodeKit/Coordinator/Coordinator.swift:2028–2031 reads the choice. Describe the default and earlier agent deadlines. Check nondefault values and early withdrawal.
+* **SC-CX3 · P2 · Export scope.** Choose Room → Export after revising text. ShadowCodeApp/Model/AppModel.swift:1185–1193 says “conversation only” and “no keys”. ShadowCodeKit/Persistence/Store.swift:851–869 selects every revision. ShadowCodeKit/Domain/RoomExporter.swift:60–83 emits project name, objective, instructions and message bodies verbatim. App-managed keys are separate, yet private text pasted into chat can remain. Warn about revisions, room details and checking the file before sharing. Test both formats with synthetic old/new text and instructions, with no real secrets.
+* **SC-CX4 · P2 · Retry after error.** Delete an idle room, then model a transient write error on Undo. ShadowCodeApp/Model/AppModel.swift:1264–1299 removes the pending item before the throwing call. Its catch at 578–581 sets only an error. ShadowCodeApp/ShadowCodeScene.swift:288–292 disables Undo for an empty list. ShadowCodeKit/Persistence/Store.swift:728–740 and ShadowCodeKit/Coordinator/Coordinator.swift:436–465 distinguish restore from scheduled purge. Keep the retry until restore succeeds or expires, preventing duplicate attempts. Inject one failing update in a disposable library, retry within 30 seconds and verify messages, draft, expiry and a second pending deletion. Control flow confirmed, no runtime loss demonstrated.
+
+## Ten hypothetical one-star reviews and prevention
+
+These are plausible reactions to the paths above, not customer reports or ten additional defects.
+
+1. “I skipped setup and couldn’t get back.” Surface File → Set Up Agents in the empty state.
+2. “My old folder didn’t start a fresh chat.” Explain reopening and New Conversation together.
+3. “I thought local meant offline.” Align Help with network exceptions.
+4. “I came back in ten minutes and approval was gone.” Name the effective deadline.
+5. “I stopped waiting and the bot kept running.” Repeat the remote status guidance at Stop.
+6. “I dismissed the alert and needed my text.” Emphasize Copy Unsent Text before dismissal.
+7. “The export included my earlier wording.” Warn about prior revisions before saving.
+8. “Undo failed and I couldn’t retry.” Retain the action until the deadline.
+9. “I removed the project expecting a reversible hide.” Offer Archive Room guidance beside removal.
+10. “I nearly posted diagnostics publicly.” Retain preview and the private reporting route.
+
+## Potential concerns and unverified areas
+
+Check live first-run discoverability, keyboard response to rejection, denied saves, packaged Help, transient restore errors and provider cancellation comprehension. Screen reader, account sign-in, other platforms and real support destinations remain unverified. No inference of refunds or user frequency.
+
+---
+
+## Earlier board record
+
 # ShadowCode: customer experience and support review
 
 Reviewer 10, Sophia Mitchell, Director of Customer Experience and Support. Round 1. Mac app only.

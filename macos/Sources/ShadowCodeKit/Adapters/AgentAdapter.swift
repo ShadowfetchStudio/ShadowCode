@@ -455,7 +455,7 @@ public enum ExecutableSearch {
     /// Runs `executable arguments` with a timeout and returns trimmed stdout, or nil.
     public static func output(_ executable: URL, _ arguments: [String], environment: [String: String],
                               timeout: Duration = .seconds(20)) async -> String? {
-        guard let child = try? ManagedProcess(spec: LaunchSpec(executable: executable, arguments: arguments,
+        guard !Task.isCancelled, let child = try? ManagedProcess(spec: LaunchSpec(executable: executable, arguments: arguments,
                                                                  environment: environment, grace: 1)) else { return nil }
         child.closeInput()
         let collector = Task { () -> String in
@@ -467,9 +467,16 @@ public enum ExecutableSearch {
             try? await Task.sleep(for: timeout)
             await child.stop()
         }
-        let code = await child.waitForExit()
-        timer.cancel()
-        let text = await collector.value.trimmingCharacters(in: .whitespacesAndNewlines)
-        return code == 0 ? text : nil
+        return await withTaskCancellationHandler {
+            let code = await child.waitForExit()
+            timer.cancel()
+            await timer.value
+            let text = await collector.value.trimmingCharacters(in: .whitespacesAndNewlines)
+            return code == 0 && !Task.isCancelled ? text : nil
+        } onCancel: {
+            // Wake the stop task immediately, even while the helper ignores EOF.
+            timer.cancel()
+            collector.cancel()
+        }
     }
 }

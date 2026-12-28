@@ -1,3 +1,160 @@
+# Build 1299 · CISO · Initial independent review, 27 December 2026
+
+Evelyn Morgan gave **75/100** and withheld approval. The independently delivered Markdown is reproduced below with trailing whitespace removed. The original is preserved under board97/reviews/sc1299-v1/03/ with SHA-256 `1e884574449413683d1e28eb63e5992707734a98d090c51fb1e432cae59c2c44`. Each assessment covers the evidence available when the reviewer signed off.
+
+# ShadowCode 3.0.2 (1299) · Private initial security review
+
+**Evelyn Morgan · 03 · CISO · 27 December 2026**
+
+**BLOCKED · 75/100.** The Mac client tells a person that Disconnect ends the T3 Code sign-in. The client can finish local cleanup without learning whether the issuer revoked the token. This discrepancy matters most when someone disconnects during an outage. EM-01 is a medium-severity reporting defect and blocks acceptance under the frozen rules. I found no evidence of unauthorized use, data exposure or loss in the reviewed records.
+
+Keep production paused. First separate local removal from remote confirmation. Then reconcile the retention, permissions, diagnostic and build statements with their actual scope. Recheck the corrected candidate independently.
+
+## What I assessed
+
+I reviewed the Mac application and the portable 2.x implementation in `projects/shadowcode-board97` on `review/board97-sc`. Source references below are relative to that checkout. K means `macos/Sources/ShadowCodeKit`, A means `macos/Sources/ShadowCodeApp`. Evidence references are relative to `projects/board97`. The accompanying JSON binds the exact files.
+
+| Identity | Verified value |
+| --- | --- |
+| Git commit | `6f5e79574318a3016e974d0062c5f4f386e1cabd` |
+| Test ZIP SHA-256 | `f4335dc09d1c5c49c0e4ac93eb1c157fe46fa42969605ef7d5f54b3631f251ec` |
+| Rubric SHA-256 | `17a80d9ec6c8e209dc225c947ebc209cd474c72684c28217f5ed841c8d92ee64` |
+
+I checked the clean tracked state, the freeze references and the ten source files in the dependency inventory. I independently read the ZIP in memory. All 38 regular app files matched the original and extracted inventories by size and SHA-256, totaling 45,793,974 bytes. The app, watchdog and model server are arm64. The app executable digest is `704a7bc9b3877398234825e3c44d8656d4a081e3345f64da0aa2f7ead19f9484`. It matches the room build and all 22 subtrials. This is the ad hoc `com.shadowfetch.shadowcode.test` build with the room probe enabled. The saved host ran macOS 27.3.1 on arm64.
+
+I inspected source, declarations, static settings images and saved results. I did not launch the product or tests, access accounts or credential stores, contact providers, modify source or consult other assessments. Direct execution credit below is limited to the behavior shown by completed candidate runs that I independently checked. No credit comes from prior versions, source-only tests, discovery or proposed corrections.
+
+## Five judgments
+
+| Frozen check | Implementation and disclosure /15 | Execution /5 | Raw /20 | Evidence and deduction |
+| --- | ---: | ---: | ---: | --- |
+| Credential lifecycle | 10 | 2 | **12** | Scoped storage and grant checks are explicit. Remote revocation and local removal failures lack reliable outcomes. Fixtures establish store choice and simulated transfers. Real store and issuer lifecycle remain open. |
+| Permissions, approvals and network | 14 | 4 | **18** | The approval code rejects outside changes and rechecks decisions. The settings summary overstates file coverage. Recovery and portable policy tests are strong. Live agent and destination OS behavior remain open. |
+| Storage and retention | 12 | 4 | **16** | Private files, ownership checks, rollback and restore have evidence. Disclosure omits the limits of automatic copying and disconnect cleanup. Full-volume and complete removal checks remain open. |
+| Diagnostic privacy | 13 | 3 | **16** | Logging and preview controls limit what leaves the app. Settings promises more than the pattern filter guarantees. Portable export tests and Mac preview checks leave the final packaged Mac file unverified. |
+| Release configuration | 10 | 3 | **13** | Pins, notices, provenance and local signing checks are present. Review headings are stale and dependency declarations lack dated proof for these inputs. Distribution identities and destination packages remain open. |
+
+The five raw marks add to 75. Severity and partial credit are my judgments. I favor explicit cleanup status and manual recovery directions. I assigned no automatic penalty for using the file-based Keychain, keeping recovery copies, or shipping a documented unsandboxed tool. The test signature is appropriate to this test archive.
+
+## Evidence behind the judgments
+
+**Credentials.** K/Security/Keychain.swift:12–78 scopes generic passwords by service and account and handles missing items separately. A/ShadowCodeScene.swift:246–254 uses memory for a test bundle with a private library. K/Inference/Gateway.swift:349–378 and K/Coordinator/Coordinator.swift:3216–3221 implement token replacement and session closure. K/Bridge/T3OAuth.swift:104–125 checks endpoint origin and S256 support. K/Bridge/ShadowBridge.swift:357–386 requires the exact read-only scope and starts a new grant with no shared projects. SECURITY.md:476–478 correctly limits the storage claim. I gave no device-only guarantee from the accessibility field. See [Apple TN3137](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains).
+
+The stamped log at lines 939–956 exercises store routing. The test source at macos/Tests/ShadowCodeAppTests/StartChoicesTests.swift:8–31,98–106 deliberately avoids credential operations. In 2.x, native/core/src/config.rs:800–846 and keyring.rs:184–192,675–710 show that replacing a key from a session without a reachable keyring can select file storage and leave the earlier keyring copy. The legacy log at lines 256–262 confirms the simulated fallback and movement checks. Both real-store cases were ignored. The separate rustignored command only lists tests. Confirm that operators understand where each copy remains before treating removal as complete.
+
+**Permissions and network.** K/Coordinator/Coordinator.swift:663–667,2282–2293,2312–2316,2425–2431,2516–2536 implements command defaults, deny-only decisions, a 15-minute default, read-only handling and a fresh path check. K/Inference/Gateway.swift:162–174 binds loopback. K/Actions/WebFetcher.swift:138–185,216–225 checks addresses, refuses a transport downgrade, disables cookies and stored credentials and checks the responding addresses. SECURITY.md:20–60 explains agent authority and the timing limit of the address checks. For 2.x I checked native/core/src/permissions.rs:177–187,224–274, remote/policy.rs:5–27, src-tauri/capabilities/main.json:3–10 and tauri.conf.json:32–35. Legacy lines 1495–1509 and 1648–1666 record 11 permission and 14 remote-access passes, including offline routing and remote terminal choice. These are host tests.
+
+**Data.** K/Persistence/Store.swift:211–239 and SQLite.swift:488–510 use private directory and file modes and copy the whole database. LibraryBackup.swift:14,72–113 checks space, verifies a copy before publication and restricts pruning to managed files. README.md:141–150 distinguishes app removal, the shared historical folder, preferences, Keychain items and external results. SECURITY.md:65–71 discloses the absence of app encryption. Named log lines 25–29 and 63 cover sibling preservation, partial rollback, failed migration and an unreadable copy. Stamped lines 83–88 and 966–970 cover deletion wording and startup restore. Portable docs/DATA.md:76–84,104–116 explains opt-in key inclusion and separately controlled restore. Legacy lines 1007–1028 cover default exclusion, inclusion, restored remote settings and incomplete copies.
+
+**Diagnostics.** K/Support/Log.swift:15–28 marks filtered dynamic detail private, while metrics remain public. K/Persistence/Store.swift:2184–2186 filters activity. K/Coordinator/Storage.swift:69–123 limits activity to 500 rows and each log tail to 256 KiB, rejects shared or irregular files, drops an incomplete leading line and masks the home path. A/Views/SettingsView.swift:390–454 shows the preview and passes its captured text to Save. Stamped lines 741 and 925–927 cover separation from transcript export, the public-report warning and a preview version using fixture data. Legacy lines 19,359–374,508–511 exercise redaction and prepared export bytes in native/core/src/service/diagnostic_export.rs:136–219. These results cannot establish exhaustive filtering on Mac.
+
+**Release and maintenance.** macos/scripts/build-llama.sh:17–41 and macos/THIRD_PARTY_NOTICES.md:9 agree on b13331. The build checks the commit and checkout. K/Adapters/RuntimeInstall.swift:52–89,106–142 and K/Inference/ModelDownloader.swift:119–126 bind releases to expected sizes and digests. The packaged notices match source byte for byte and all 17 referenced third-party license filenames are present. Build log line 416 records the bundle check. ZIP command records 1 and 5 show strict signature verification before and after extraction. Details 0006, 0009, 0012 and 0015 show the runtime flag, ad hoc signing and no team. macos/scripts/build-app.sh:24–36,77–94 and signing-identity.sh:16–28 distinguish test selection and the development fallback. README.md:109–116 and SECURITY.md:76–79 disclose the public download's limits. [Apple’s distribution guidance](https://developer.apple.com/macos/distribution/) explains Developer ID and notarization. No distribution assurance follows from this ZIP.
+
+The 2.x policy and docs/DISTRIBUTING.md:34–46 describe both Linux architectures and separate signed metadata. The saved desktop and legacy plans use locked Cargo inputs. The UI installation is offline with scripts disabled. The scanner reports 1,776 tracked files and its fixture log records eight passes. SECURITY.md:466–474 describes previous audit conclusions and six maintenance notices. I found no current audit output tied to these lock hashes among the reviewed runs. I make no claim about present dependency advisories or the availability of fixes.
+
+## Confirmed findings and verification plan
+
+The findings concern observable wording or deterministic control flow. Conditional cases describe what the source does given the stated input. I have not observed an incident or reproduced a live outage.
+
+### EM-01 · P2 medium · Credential revocation status
+
+At A/Views/MissionControlView.swift:646,657–661 and README.md:265–267, Disconnect promises to end the sign-in in T3 Code. For a current grant, let local deletion succeed and have a controlled issuer return HTTP 503. A person should see that local removal succeeded and remote revocation remains unconfirmed. K/Bridge/ShadowBridge.swift:572–601 clears local state and only records local cleanup errors. K/Bridge/T3OAuth.swift:105–113,193–201 allows a missing endpoint and discards both the HTTP response and transport errors. Even a known failure has no distinct outcome for the caller. This can leave an operator believing offboarding is complete.
+
+Return a typed revocation result, preserve local cleanup, explain manual revocation in T3 Code and avoid storing the token for retries. [RFC 7009 §§2.2–2.2.1](https://www.rfc-editor.org/rfc/rfc7009.html#section-2.2) treats 200 as success and requires assuming the token still exists on 503. Extend the fake-issuer success case in macos/Tests/ShadowCodeKitTests/BridgeTests.swift:401–414 with 503, timeout, missing endpoint, unreadable item and failure during local removal. Check the visible result and that stale replies cannot repopulate the session. This new failure scenario was reasoned through only.
+
+### EM-02 · P3 low · Retention after disconnect
+
+Consider a populated schema 7 library that receives a verified pre-upgrade copy on migration to 8. Then choose Disconnect. Expect the confirmation to distinguish the active cache from retained snapshots. A/Views/MissionControlView.swift:646,661 makes an unqualified deletion statement. K/Persistence/Store.swift:182–198,223–239 includes bridge tables before the migration. SQLite.swift:488–510 copies the whole database. Store+Bridge.swift:190–196 clears the current tables and settings only. An earlier snapshot can retain project and thread data. This matters for deletion records and does not imply a retained login.
+
+Use the existing copy notice pattern from A/Views/SidebarView.swift:248–252, state the active-library scope and direct the person to retained copies. Keep recovery files intact. Test with a synthetic v7 marker, migrate, disconnect and compare active rows, the original snapshot and the confirmation with and without a copy. This combination was reasoned through only.
+
+### EM-03 · P3 low · Local credential cleanup
+
+Remove an idle agent with an injected store that refuses deletion. Expect a partial-cleanup message and a retry path. K/Coordinator/Coordinator.swift:839–855 commits removal, then suppresses failures deleting the Grok Bot key, webhook setting and gateway entry. K/Inference/Gateway.swift:361–364 removes the in-memory token before persistent deletion. A/Views/AgentsView.swift:359–362 states that the gateway key is revoked. Persistent residue can go unreported even though in-memory authorization ends. Continued authorization is unproven.
+
+Report unresolved items without their values and retain a safe way to retry cleanup. Verify with a throwing SecretStore followed by a successful retry, both profile-folder choices, no renewed session and no secret in the notice. This failure was not induced.
+
+### EM-04 · P3 low · Diagnostic disclosure
+
+Open Privacy & Storage and compare Protection and Export Diagnostics with SECURITY.md:69–71. Expect the same qualification about recognizable patterns. A/Views/SettingsView.swift:385–398 states that keys and tokens are removed. K/Support/Redactor.swift:3–28,45–58 documents a finite pattern set plus optional known values. The warning to read a public report is helpful, but an operator could overestimate automatic filtering.
+
+Say that recognized patterns are hidden and ask the person to inspect the entire preview for sensitive text. Check both labels, preview and saved bytes using harmless labeled fixtures. This was a source comparison. The saved settings image ends before these labels. No leaked content was observed.
+
+### EM-05 · P3 low · Release identification
+
+Compare the unreleased headings at README.md:9 and CHANGELOG.md:3 with Git history and the archive plist. I executed this comparison. Both headings identify 1275. Git count and CFBundleVersion both give 1299, consistent with macos/scripts/build-app.sh:77–78. The mismatch makes it easy to attribute verification to the wrong build. The earlier public download is explicitly separate.
+
+Label the earlier review as historical or generate the active build identity in the release record. Verify that the candidate record, receipt, bundle and declared review version agree while preserving the public version history.
+
+### EM-06 · P3 low · Scope of file approval claims
+
+Read Settings › Permissions with the default switch off, then consider an agent profile with commands enabled. Expect the always-on guarantees to describe file edits mediated by ShadowCode. A/Views/SettingsView.swift:317–328 instead generalizes them to file changes while its own footer and SECURITY.md:20–24,39–48 explain the limits for commands. K/Adapters/HermesAdapter.swift:98–114 includes terminal tools conditionally. The competing statements complicate access configuration.
+
+Qualify the two file labels and retain the nearby command warning. Check both global settings and per-agent overrides in the rendered UI. I inspected the saved default image and source only. No command was issued to an agent.
+
+### EM-07 · P3 low · Availability of pre-upgrade copies
+
+Compare README.md:116–122,288–294 with a migration whose estimated free space is insufficient for a copy. Expect consistent advice that the automatic backup can be absent. The installation section advises a manual copy and uses conditional wording. The limitations section states that the app copies the library before a format change. K/Persistence/LibraryBackup.swift:93–96 can refuse the copy. Store.swift:225–232 logs that failure and proceeds to migration. The fixture in macos/Tests/ShadowCodeKitTests/LibraryStorageTests.swift:408–414 expressly expects migration without a copy. A reader relying on the later statement could overestimate rollback options.
+
+Use consistent conditional wording and surface the missed copy with backup instructions. Verify the low-space and ordinary paths, the notice, the old-copy list and preservation of the current library. Source and fixture inspection only. No physical storage test or data loss is claimed.
+
+## Independent replay and limits
+
+I used `git status`, `git rev-parse HEAD`, `git rev-list --count HEAD`, `shasum -a 256` and read-only `python3 -B` checks. I matched each reviewed completed run to clean before/after source records and recomputed the recorded file hashes. The stamped summary's **swift** field binds its Swift result. The focused summary binds the stamped summary and individual receipts. My first comparison used the wrapper field for the Swift receipt. I corrected that field selection and limited the room pair count to quit, kill and verify logs while still checking trace digests.
+
+- **Stamped Swift.** In `evidence/sc/runs/opt-scq07-sc-shots/stdout.log`, lines 826, 863 and 1002–1016 show 320 discovered, 318 executed, two skips and exit status zero. The skipped methods have separate passes in `opt-scq07-sc-bench/stdout.log` at 73 and 101. They remain skips in the stamped run. The focused summary counts 38 executions over 34 methods. Named lines 8–22 cover fake bridge replies, paging and monitoring. Stress lines 10–15 and 78–85 cover gateway load and session churn. None demonstrates revocation by a live issuer.
+- **Fresh interrupted-approval replay, executed offline.** I joined each q/m/r aggregate to its named result by digest, matched every start to the build receipt and executable, hashed the run log and each indexed artifact, and paired each pre-exit log with its own verification by filename. All 40 quits and 40 kills went from 230 queued and one approval to 230 paused, one interrupted, zero approvals and zero writes. For example, see `scq07-q-1/room-3161vjzi-kill.log` line 5 and the matching verify log line 2. The q, m and r groups account for 30, 32 and 18 reopens. Two m sends and one r send exceeded 50 ms in m-lwiu, m-lwit and r-1000. They are included in this comparison. I draw no general latency or end-user conclusion.
+- **Settings images.** I inspected the two files in the stamped run's setup-shots destination. Its plan at 55–57, stdout at 929–931 and macos/Tests/ShadowCodeAppTests/SetupSnapshotTests.swift:9–19,69–73 identify the scripted generator. The permission image shows a 15-minute default, commands off and the Hermes note. The privacy image shows network disclosure and storage categories. The measured hashes are `572c57c5e3cb2626d9daa547ff866bd7d5b77f15b1e0f1b6adb5ed1bf3ceb742` for settings-permissions.png and `57a4667d0adf2866ee0633a0ffef0180e6dce0cfab6336558eac034be0358572` for settings-privacy.png. These are corroboration from Scratch. The recorded image counts alone do not authenticate individual images.
+- **Portable.** Summing the 95 legacy Rust suite summaries gives 1,522 passed, 20 ignored and zero failed. The UI log records data, trust and permission component tests at lines 23, 173 and 184. The loopback receipt covers a silent embedding download timeout only. I assigned no general gateway credit for that name.
+- **Evidence cutoff.** The live pass prefix is `sc_6f5e7957_f433_001-`. Its core directory had no complete result at review time. I excluded the partial output, including any individual success lines. The named, stamped, focused and portable receipts stand on their own. The archive comparison in EM-05 was independently executed. The new outage and migration combinations in EM-01 and EM-02 require controlled coordinator tests.
+
+## Unverified concerns and decision
+
+The evidence cannot establish a live token's status after failure, actual Keychain residue, full erasure, a missed private value, the current maintenance status of the dependency set or real-world agent enforcement. These are open questions. No active service, production account, real key store, public package or private data was used.
+
+Before reconsideration, exercise EM-01 through EM-07 on isolated fixtures, compare the packaged diagnostic preview and file, and verify replacement and removal on an authorized disposable credential store. Check recovery on a constrained volume and review the portable headless fallback when the keyring returns. Bind current maintenance records, intended distribution identities and supported-platform checks to the exact proposed release. Leave the full regression, endurance and release decision with the coordinator. This assessment grants no correction or release credit.
+
+---
+
+# ShadowCode · 25 December 2026 · CISO · Evelyn Morgan
+
+The second pass appears first. A reviewer’s checkpoint may predate final reruns. Record 16 contains the final execution results. The central disposition in 13 resolves duplicate reports and supersedes interim statuses.
+
+## Evelyn Morgan · Round 2 · ShadowCode
+
+**84/100, up from 65. VERIFICATION INCOMPLETE.** Same five criteria, each scored for implementation and disclosure (15) plus execution (5).
+
+| Criterion | Before | Now | Evidence |
+|---|---:|---:|---|
+| Credential lifecycle | 10 | 14 + 2 | Corrected policy, unchanged credential code and simulated sign-in in sc-bridge |
+| Approval and network boundaries | 14 | 14 + 3 | ApprovalConsentTests and GatewayOriginSecurityTests passed in sc-core1 |
+| Storage and retention | 14 | 15 + 3 | LibraryBackup.swift lines 30–82 narrows rotation and cleanup. sc-sre-final passed 13 startup and 28 storage/recovery tests including unowned sibling preservation |
+| Diagnostic privacy | 14 | 14 + 3 | sc-core1 recorded passing JSON, command and stored-title redaction cases. sc-secrets found no matches in 1,741 tracked files and passed 8 scanner tests at baseline only |
+| Release configuration | 13 | 13 + 3 | sc-package passed release-mode test build, bundle and startup. Independently ran codesign --verify --deep --strict and inspected the actual test bundle. Ad hoc, hardened runtime, empty entitlements |
+
+**SC25-08, independently verified as a documentation correction.** Compared macos/Sources/ShadowCodeKit/Security/Keychain.swift to 2b883589 after stripping comment lines. All remaining lines match exactly, preserving identity, service, account, lookup, updates and deletion. Lines 12–14 and SECURITY.md line 478 correctly withdraw the unsupported first-unlock guarantee. Move the paragraph to the Mac section near line 65 for discoverability. [Apple TN3137](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains) and [attribute requirements](https://developer.apple.com/documentation/security/ksecattraccessible) support maintaining file-based compatibility. Changing backends without migration could strand credentials. The retained attribute confers no demonstrated protection class.
+
+**Limits.** Logs are in scratch/board25/logs. Only named cases count from the running suite. No live Keychain access, signed upgrade, denied permission exercise, deletion under failed pruning, production signature or notarization verified. No basis for claiming device-bound storage or a completed backend migration.
+
+## Independent intake
+
+# Evelyn Morgan · 03 · ShadowCode · 2b883589
+
+1. **Executive summary.** The Mac app discloses agent privileges and local storage limits. It separates test secrets, protects database files and gives customers diagnostic previews. The Keychain implementation overstates one platform guarantee.
+2. **Initial score 65/100.** Five equal 20-point criteria, up to 15 for consistent implementation and disclosure and 5 for direct execution per criterion. Credential lifecycle 10/20, approval and network boundaries 14/20, storage and retention 14/20, diagnostic privacy 14/20 and release configuration 13/20 including one point for the entitlement syntax check. No other runtime credit.
+3. **Areas inspected.** Native Mac app, local gateway, secrets, persistence, approval test fixtures, diagnostics, removal guide and release scripts. Swift package uses system SQLite (macos/Package.swift lines 18–25). Paths below refer to macos/Sources/ShadowCodeKit unless noted.
+4. **Evidence.** SECURITY.md lines 20–76 distinguishes programs running under the account, approval limits, remote services and unencrypted backups. Inference/Gateway.swift lines 167, 338 sets loopback and checks per-agent credentials. Persistence/Store.swift lines 189–203 and SQLite.swift line 426 set private modes. LibraryBackup.swift lines 13, 50–53, 84–89 handles three-copy retention and restore verification. Support/Log.swift lines 15–27 redacts details and distinguishes public metrics. ShadowCodeApp/Views/SettingsView.swift lines 404–448 previews diagnostics. README.md lines 140–146 covers removal. ShadowCodeApp/ShadowCodeScene.swift lines 227–228 selects memory for isolated tests. macos/scripts/build-app.sh lines 81–87 requests hardened runtime. Ran plutil -lint on macos/Resources/ShadowCode.entitlements, successful, empty dictionary.
+5. **Confirmed deficiency SC-CISO-01 · P2 · Keychain configuration.** Read Security/Keychain.swift lines 12–23, 44–55. The stated first-unlock device-only policy and supplied accessibility class require a compatible backend. The query explicitly chooses the file-based login Keychain, where this class does not apply. The code conflates two Keychain access models. The practical consequence is that maintainers cannot rely on the stated class when assessing backups and access. No disclosure or failed save was observed. See [Apple’s attribute requirements](https://developer.apple.com/documentation/security/ksecattraccessible) and [TN3137](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains).
+6. **Potential concerns.** Backup cleanup is best effort at LibraryBackup.swift line 53. Validate actual retention when pruning fails. Confirm metric inputs remain nonpersonal.
+7. **Correction.** Keep the documented login Keychain identity, remove unsupported class assumptions and describe actual access control. Preserve service, account, lookup and deletion semantics. If a device-only class is required, separately prove a signed, lossless migration before changing backend. Open pending independent verification.
+8. **Required tests.** Check query construction, unchanged identity and handling of denial, updates, cancellation and deletion using injected operations. Run FoundationTests, StoreTests, ApprovalConsentTests and BridgeTests. Verify isolated signed upgrade, backup exclusion and preview with synthetic records. Never use the owner’s Keychain.
+9. **Unverified.** One plist checked. No live Keychain, permission prompts, actual signed release, dependency maintenance audit, full test execution or legacy Rust/Tauri verification in this pass.
+10. **Recommendation.** VERIFICATION INCOMPLETE. Resolve the configuration finding and exercise release controls before approval.
+
+---
+
+## Earlier board record
+
 # ShadowCode for Mac: Chief Information Security Officer review
 
 Reviewer 03, Evelyn Morgan. Round 1. Scope: the native Mac app and the documentation customers rely on.

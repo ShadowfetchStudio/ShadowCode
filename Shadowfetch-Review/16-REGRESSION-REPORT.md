@@ -1,3 +1,236 @@
+## Build 1307 · Edited file paths and draft restoration
+
+See [Evolution V2](24-EVOLUTION-V2.md) and the [1306 recovery test](23-1306-VERIFICATION.md). Tests used a temporary home, throwaway rooms, scripted agents and offscreen windows.
+
+The initial filename case failed four assertions. A follow-up with multiline status text failed six. These tests inspect both the saved message and actual task IDs. Later runs of twelve routing checks and 33 routing and draft checks passed. The two first-run and retry fixtures cover a held read and an unreadable row. They keep input unavailable until a successful read. Find receives a separate test during loading.
+
+One 57-method standard selection passed. The shipped-style run missed initial focus in the compact inspector test during a concurrent clean build. A serial repeat passed that case but lost focus during mention selection. The second failure rules out a competing compiler as the sole explanation. Both failures reported the window as first responder. The old code consumed a request even when the field had no window. A one-shot request now waits for attachment and checks Find when delivered. The new test delays attachment and confirms one delivery across removal and reattachment. Both 58-method selections passed with the original 1.2-second inspector deadline. The exact cause of each earlier miss was not instrumented.
+
+A 60-method pass in both styles still left combinations untested. Combining a renamed file with a second heading or an adjacent slash command produced five assertions across two failing methods. Requesting the editor before opening Find and reopening Find after Done produced four more assertions in one method. The revised code matches the heading with its file row and uses the token at the most recent Find request. Ten focused methods in three suites then passed, including all four shortcut orders.
+
+Independent review then identified an extra bullet appended to an unchanged list. An isolated test failed four assertions across two edits. Both the original and renamed list now consume following file bullets while allowing an unbulleted command to address another participant. The test verifies storage, task recipients and full objectives in both variants.
+
+The final selection passed 60 methods in 11 suites under each style. Standard took 106.438 s. Shipped took 104.155 s with 60 discovered identities, 60 executed and no skips. These are local targeted checks. Run the complete hosted matrix before signing.
+
+## Mac build 1306 · Runtime notices and distribution preflight
+
+[Build 1305 Checks](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/52220262092) passed 10/10 on ef19584e. Engine discovery verified 866 executed and 30 skipped. Both app styles verified 374 executed and six skipped each, with no failures. The original pinned-message visibility limits remain intact. This is one hosted pass.
+
+The clean 1305 distribution build compiled but could not find the Developer ID in the isolated test environment. A separate helper copy signed with a secure timestamp and passed strict verification in the normal signing environment. For distribution, set SHADOWCODE_BUILD_ROOT to the workspace scratch build folder and select the matching full Developer ID. Keep the normal signing home. Never launch that production bundle. Use the separate test environment for app runs.
+
+The 1306 working tree passed test_build.sh, including both missing-text refusals, restoration and byte comparisons. The ad hoc test bundle and its ZIP extraction passed check-bundle.sh with 19 third-party texts. Both new files and NOTICE matched source after extraction. The fixture's stamp warning precedes re-signing. Await fresh Checks before repeating distribution signing. No notarization, independent Mac upgrade, live accessibility, endurance or board approval is inferred.
+
+## Mac build 1305 · Clipped pinned messages
+
+[Shipped-style job on 1304](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/52216506930/job/161472246297) reported one issue across 380 tests. With Find and system following off, pinned text landed 19.10 points above the viewport. The local regression reproduced the missing negative correction. The single adjustment now leaves up to 48 points of space and clamps to both document edges. Both local macOS 27.3 styles passed 18 targeted tests each and a separate rerun of the expanded bounds test. Independent source review found no blocker and called for the bottom clamp check, now covered. Row geometry differs from text geometry. Both hosted macOS 15 styles still need to verify the original text limits.
+
+## Mac build 1304 · Pinned navigation during streaming
+
+[Standard app run on 1303](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/52212281815/job/161458741146) compiled and reported one issue in 379 tests. Message text landed 380.96 points below the viewport top, exceeding 338. The shipped style passed. Local macOS 27.3 passed even before correction. On the older scroll path a message jump now measures just the destination row and permits one correction after 200 ms. New navigation, live scrolling, scroll keys and removal invalidate it. The original acceptance bounds are unchanged. A new test covers the recorded offset and cancellation. Both local styles passed 18 targeted methods. Verify on hosted macOS 15 before closing.
+
+## Mac build 1303 · Palette test compilation
+
+[Build 1302 app job](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/52211356806/job/161455794304) reported a closure signature mismatch between a macro expansion and a separate Details wait. The test now evaluates each wait before its assertion. Local Swift 6.4 passed seven palette methods in each control style, ten help checks and three recovery tests. No production source changed. Hosted Xcode 26.3 confirmation remains outstanding.
+
+## Mac build 1302 · Hosted test toolchain
+
+[Checks on 1301](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/52210501179) stopped before Mac test execution. The engine, app and shipped-style jobs could not compile the subprocess assertions in RecoveryInterruptionTests. All three now select Xcode 26.3 on macOS 15 and print tool versions. Keep the original assertions, event verification and strict warnings. Check the new head before signing. Earlier build receipts remain specific to 1301.
+
+## [Build 1301 · Evolution 20×20](22-EVOLUTION.md)
+
+The candidate evidence, interrupted attempts and remaining checks are recorded separately from the 1300 runs below.
+
+---
+
+# Local correction checks before freezing build 1300
+
+| Check | Before or failed attempt | Latest measured result | Limit |
+| --- | --- | --- | --- |
+| Three draft failures | Baseline 3 failed | 3 passed. Both existing-writer and injected rollback methods also passed later | Debug source copies |
+| Mac core | f and g each 256 passed, 1 failed, 1 skipped. h2 had 141 passed, 1 failed, 1 skipped | i-kit-a 268 passed, 1 skipped. j-export-a separately passed that conditional export in 0.760 s test time | 25 suites in the main selection, no blanket suite credit |
+| Mac UI | g-ui-a 167 passed, 14 failed with 22 issues. h2 link failed. i-quick-a terminated in the accessibility test helper | i-views-a 20/20. j-quick-a 17/17 including the 14 cases that had failed | No repeat of the entire 181-method selection here |
+| Shipped control style | j-style-a 10 passed, 1 failed. The expected final roster title was missing from the allowlist | k-style-a 12/12 in 126.423 s, 6 suites, 0 skipped, stamp SDK 15.0. Checked 104 images structurally, 84 main and 20 supplemental | This is a targeted style check. See the [visual notes](06-UX-UI-REVIEW.md) for inspected frames |
+| Web | sc1300web1 typecheck passed, 748 tests ran successfully, 8 worker startup errors, exit 1 after 822.515 s | sc1300web2 877/877 over 154 files in 60.381 s supervised, including all 129 missed methods. Vite build and bundle isolation passed | Both copies match all 460 UI files. Different storage and cache conditions. No customer speed claim |
+| Rust | The first copy lacked two include files. The second passed formatting and 15 targeted tests | sc1300rust3 691 library passes and 8 ignored, 14 model quality and 14 remote passes. 719 passed and 0 failed. All 423 core files matched. | Ignore list covers separate loopback, keyrings, downloads, microphone, local speech model and disposable built tree. Does not represent every package |
+| Build scripts | See baseline failures in earlier rounds | 52 Python checks, build-input fixture and pulse check passed | Pre-commit inputs |
+
+The i and j manifests differ only in MarkdownView.swift. The j and k manifests differ only in SnapshotTests.swift. The 90-file k patch against 1299 excludes subsequent documentation and learning entries. The code and tests have local evidence. Fresh campaign artifacts must bind to the committed SHA. Receipts are in board97/evidence/sc/k13/changes-1300 and board97/evidence/sc/runs/sc1300*. No summing across overlapping selections.
+
+---
+
+## Correction diagnostics · 27 December · immutable copies
+
+The three baseline draft failures in sc1300-red-b all passed on sc1300-f-red. The first f-list discovered 882 core and 358 app methods. In sc1300-f-kit the supervisor recorded 256 passed, one skipped and one failed out of 258. The g-functional-a copy reproduced this. The skip was exportBeyondOneHundredThousandKeepsEveryMessageInOrder, which requires the benchmark variable. The original nested write then passed in h2-kit-a. That run had 141 passes, one skip and one failed new method out of 143. Exact equality of a current Date before and after conversion to a Unix timestamp was not reliable. Repeat with representable fixture timestamps and keep the entire draft equality assertions.
+
+g-ui-a ran 181 methods, including ten customer documentation failures due to inputs missing from the isolated macos copy. Additional failures included link activation, two draft comparisons and the deleted ID fixture. The full h2-link-a copy passed all ten documentation methods. Its separate link test still failed. i-quick-a terminated inside the test helper's direct accessibility action. i-views-a completed 20/20 methods in 11.674 seconds across four suites, including starter-room recovery, saved routine retry and scoped bridge tests. The preliminary Rust copy omitted NOTICE and TRADEMARKS.md and could not compile. Only evaluate the complete snapshot. All counts describe individual selections with overlapping cases. They carry no certification credit. Keep each receipt in board97/evidence/sc/runs or board97/evidence/sc/k13/changes-1300.
+
+---
+
+# Retest of the three Swift failures and two related methods
+
+Both five-method retests passed with all original limits. See [performance measurements](07-PERFORMANCE-REVIEW.md). This comparison cannot replace the original 39-step attempt. The unchanged 1299 archive has zero clean passes.
+
+Private runner revision 337a038 routes only serial Core fixtures to another verified external directory. Reproduction and failure-control checks in board97/evidence/sc/k13/changes-1300/runner-a passed 23 planning, 8 storage, 29 controller, 6 room, 10 reservation and 17 Bookmark tests. All six exited zero. This is runner verification only.
+
+---
+
+# Build 1299 · Rejected regression attempt 1
+
+Board97 run sc_6f5e7957_f433_001 stopped at step 26, Core. Read evidence/sc/runs/sc_6f5e7957_f433_001-core/{result.json,observations.json,stdout.log,process.jsonl} in the private evidence project. The test process reported 2981.005 seconds. The supervisor measured 3075.045081 seconds. Swift reported 845 methods, 811 passed, 3 failed and 31 skipped. The skipped cases earn no pass. No credit for steps 27–39, no clean pass or endurance credit. The earlier steps remain observations only.
+
+- CoordinatorLifetimeTests.swift line 104, started path missed 60 seconds. Total 179.612 seconds for three arguments.
+- SchedulerTests.swift line 135, readiness failed for two overlapping agents. Method took 14.678 seconds.
+- TwoCopiesTests.swift line 268, probe-enabled silent handshake missed the six-second shutdown limit. Total 17.634 seconds for two arguments.
+
+The two stack samples in evidence/sc/k13/scq07-core-first were from separate tests. They show SQLite close and commit waits. Neither identifies the cause of one of the three failures. Retest the unchanged binary with private temporary directories on both external devices. All original deadlines and checks stand.
+
+---
+
+# First whole regression · Build 1299
+
+Seed 271079, scope sc_6f5e7957_f433_001. All first 25 steps passed. The 870 UI passes include a warning about the outbound preview, tracked as SC26-125. Rust finished 95 suites, 1,522 passed, 20 ignored. All three additional Rust cases passed. The 15,435-entry cleanup prepared in 5.911 s, disposed in 9.267 s and left no original lane or quarantine. Independent inventory checks confirmed removal of the disposable 190,068,405-byte source copy.
+
+Step 26 recorded a one-minute timeout in the started case of closedCoordinatorsReleaseTheirStores. Initialized and observed each reported zero retained stores and 16 file descriptors before and after. Three cases took 179.612 seconds together, compared with 18.821 on build 1298. A later thread sample showed a different test waiting in the SQLite close path. It cannot establish the cause of the earlier timeout. The complete attempt is ineligible for a clean pass.
+
+Three separate original room trials passed with 2,300 sends and ten clean reopens each. Maxima 42.400, 43.014 and 42.129 ms. Keep the three wider diagnostic misses of 426.372, 208.732 and 81.151 ms separate. Two diagnostic scheduling gaps are disputed and excluded from scheduling conclusions. The before and after results for the earlier room-switch improvement are recorded below.
+
+---
+
+## ShadowCode · 25 December 2026 · test evidence
+
+These are actual local executions unless a hosted run is identified. Each row is independent. A rerun, secondary control style or targeted subset is never added to the primary pass count. Names locate local command and result files in `scratch/board25/logs`. Swift Testing summaries include skips. Counts below separate individual pass lines and explicit skips.
+
+| Exercise | Log | Actual result | Scope |
+|---|---|---|---|
+| Source baseline | `sc-baseline` | Swift Testing 973 listed, 936 passed, 37 skipped, 0 failed. exit 0 | Kit and App, normal controls, 705 and 268 listed |
+| Corrected engine | `sc-core1` | Swift Testing 710 listed, 679 passed, 31 skipped, 0 failed. exit 0 | Final Kit sources, including migrations and bridge |
+| First application pass | `sc-app1` | Swift Testing 275 listed, 267 passed, 6 skipped, 2 failed. exit 1 | Models instruction and disabled badge contrast. Ten assertions across two tests |
+| First shipped style | `sc-shipped1` | Swift Testing 275 listed, 267 passed, 6 skipped, 2 failed. exit 1 | Same two regressions |
+| Application recheck | `sc-app2` | Swift Testing 275 listed, 269 passed, 6 skipped, 0 failed. exit 0 | Final UI binary. No parallel tests inside this runner |
+| Shipped recheck | `sc-shipped2` | Swift Testing 275 listed, 269 passed, 6 skipped, 0 failed. exit 0 | Runner stamped with macOS 15 controls |
+| Storage and recovery | `sc-sre-final` | Swift Testing 41 listed, 41 passed, 0 skipped, 0 failed. exit 0 | 28 storage and 13 recovery tests. The earlier wrong rejection wording was corrected |
+| Bridge | `sc-bridge` | Swift Testing 37 listed, 36 passed, 1 skipped, 0 failed. exit 0 | Includes stale ID, pagination and event persistence. Live T3 excluded |
+| Workflow regressions | `sc-ui-check` | Swift Testing 7 listed, 7 passed, 0 skipped, 0 failed. exit 0 | Room undo, shortcut ownership, setup, model, approval and export |
+| Workflow shipped style | `sc-ui-shipped` | Swift Testing 7 listed, 7 passed, 0 skipped, 0 failed. exit 0 | As above in stamped helper |
+| Models and recovery | `sc-model2` | Swift Testing 15 listed, 15 passed, 0 skipped, 0 failed. exit 0 | Original light and dark guidance restored |
+| Models shipped | `sc-modelstyle2` | Swift Testing 15 listed, 15 passed, 0 skipped, 0 failed. exit 0 | Checks retained |
+| Agent status | `sc-tile2` | Swift Testing 2 listed, 2 passed, 0 skipped, 0 failed. exit 0 | Unsupported agents stay disabled without losing badge contrast |
+| Agent status shipped | `sc-tilestyle2` | Swift Testing 2 listed, 2 passed, 0 skipped, 0 failed. exit 0 | Original contrast threshold retained |
+| Baseline renders | `sc-images` | Swift Testing 2 listed, 1 passed, 1 skipped, 0 failed. exit 0 | 84 synthetic captures |
+| Recheck renders | `sc-images1` | Swift Testing 2 listed, 1 passed, 1 skipped, 0 failed. exit 0 | 84 synthetic captures before last two copy and contrast adjustments. Subsequent targeted checks above |
+| Large export | `sc-export1` | Swift Testing 1 listed, 1 passed, 0 skipped, 0 failed. exit 0 | Over 100,000 messages in order |
+| Scripts | `sc-script1` | 14 tests. Clean install, refused backup and two replacements passed | Cache, checkout, licenses, signing, promotion, 1,000 swaps and isolated install tests |
+| Python and startup | `sc-checks1` | 23 tests. OK | 23 Python tests plus check-start fixture |
+| Test application | `sc-package2` | Exit 0 | Release configuration, ad hoc .test identity, signature, 17 notices, new library opened and stayed running |
+| Recovery, 1,000 history | `sc-room1000` | Exit 0 | Cancel/quit, forced stop and verified reopen |
+| Recovery, 10,000 history | `sc-room10000` | Exit 0 | Same checks. Timing gate missed |
+| Scanner | `sc-secrets` | Exit 0 | Baseline tracked files and eight scanner test cases |
+| Final scanner | `sc-secrets2` | Exit 0 | Updated tracked files and tests |
+
+### Execution limits
+
+The first SwiftPM sandbox attempts failed before compilation. Their isolated reruns used the host toolchain. Project homes, model data, synthetic media, caches and logs were confined to the review scratch area. Some runners overlapped. Wall times are observations under mixed load. Raw logs remain local because they can contain machine paths. Skipped opt-ins, live accounts, actual customer data, physical devices, assistive navigation and clean installations are excluded from successful coverage.
+
+The older 2.x UI and packaging jobs passed on the intake SHA on GitHub. Neither a fresh cross-platform build nor a full Rust regression is certified here. Six narrow compatibility checks used existing test binaries, as detailed in record 19. Scripted agent responses do not establish live provider access. A worker exit trace after a successful suite summary is not a reproduction of SC-138.
+### Additional execution checks
+
+| Exercise | Log | Actual result | Scope |
+|---|---|---|---|
+| Final renders | `sc-images2` | Swift Testing 2 listed, 1 passed, 1 skipped, 0 failed. exit 0 | 84 PNGs from final test product. The separate setup suite was disabled in this invocation. |
+| Concurrent workloads | `sc-mixed-final` | Swift Testing 5 listed, 5 passed, 0 skipped, 0 failed. exit 0 | Overlapping edits, local transfer and history reads. Approval and routing benchmarks |
+| Supplemental shipped captures | `sc-captures-final` | Swift Testing 3 listed, 3 passed, 0 skipped, 0 failed. exit 0 | Setup, approval warnings and room interfaces enabled explicitly |
+| Coordinator and gateway stress | `sc-stress-final` | Swift Testing 3 listed, 3 passed, 0 skipped, 0 failed. exit 0 | One minute per timed scenario plus the mixed-traffic storm. No live services |
+| Process sample | `sc-trace-room` | Exit 0 | Diagnostic 500-send fills with a one-second sample of the first launch |
+
+The immediate ABBA arms had one send over 50 ms in 920. The two settled arms had zero in 920. Every reopen in the comparison retained the same task and write invariants.
+
+The normal app suite reported its summary at line 806, then the worker exit at 807. The shipped runner recorded the same sequence at 807 and 808. Both had exit status zero. The second snapshot run exercised the optional setup group separately with its dedicated environment variable. The build script logged a vtool warning when changing the fixture executable before signing. The final isolated package check passed. No Swift warning lines in the primary baseline or corrected suite logs.
+
+Deep, strict signature checks passed on the isolated test application. The built bundle contained no Shadowfetch-Review or .ai-learning directories or review Markdown. The published original was checked separately.
+
+In `sc-stress-final` one coordinator handled 1,002 synthetic rooms, 3,006 turns and 251 undos in 60 seconds. Three gateway endurance rounds served 273 requests with no wrong replies or open connections at the round checks. Footprint rose from 16.9 to 18.1 MiB over 67 seconds. The separate mixed run served 130 with 58 cancellations and finished with no open connections, active requests or queued work. These short runs do not establish hours of stability.
+
+The supplemental capture exercises wrote 60 PNGs in total. Additional opt-in checks ran independently after the primary summaries. The skip totals describe those original invocations.
+
+### Failed or interrupted attempts outside the primary results
+
+SwiftPM sandbox setup stopped sc-base and sc-ui. sc-bridge-red failed to compile a draft NSEvent callback. sc-bridge-red2 stopped at the linker. Neither executed a red test. The rebuilt bridge and full suites ran afterward. sc-recovery caught a missing reassurance after rejecting a bad copy, fixed before sc-sre-final. A redundant lock waiter sc-sre-second was stopped. The sc-sre-bundles and sc-sre-rerun processes could not create the large checksum fixture in the sandbox. The host rerun passed the same checks. The two product UI failures in app1 and shipped1 are recorded above.
+
+### Additional packaged checks
+
+| Exercise | Log | Actual result | Scope |
+|---|---|---|---|
+| Draft | `sc-recheck-correct-clock` | Exit 0 | Text before autosave and a synthetic clock change |
+| Delayed send | `sc-recheck-slow-send` | Exit 0 | Draft preservation, accessibility and interrupted submission |
+| Recovery | `sc-recheck-stale-quit` | Exit 0 | Stale busy state, approval-free ordered resume |
+
+The clock test reopened the draft. The delayed-send suite exercised seven interruption paths including two pending sends and recipient removal. Recovery retained 12 paused tasks and one interrupted task with no active approvals or writes. The stale-state trial explicitly resumed the 12 in order. These used the packaged test copy. No private library was opened.
+
+### Explicit skips in the primary suites
+
+**sc-core1**
+
+`sendDuringOverlappingFileReviews()`, `gatewayStormRoundAfterRound()`, `writesReadsUpdatesAndDeletesInTheLoginKeychain()`, `sweep()`, `gooseRepliesEditsOnlyWithApprovalAndStops()`, `grokBuildHandshakeAndOneReply()`, `grokResearchesEditsWithApprovalAndStops()`, `hermesMakesADocumentAndReadsAPageThroughCards()`, `hermesAnswersInARoomAndAnApprovedEditLands()`, `nanobotRepliesAsksBeforeEditsAndCommandsAndStops()`, `theOfficialWheelInstallsWithItsLockedPackages()`, `openClawRepliesAndEditsOnlyWithApproval()`, `hermesAndOpenClawShareOneLoadedModel()`, `openCodeRepliesEditsOnlyWithApprovalAndStops()`, `openInterpreterRepliesEditsOnlyWithApprovalAndStops()`, `piRepliesEditsOnlyWithApprovalAndStops()`, `stoppingTheAgentThatStartedALoadKeepsItForTheNextAgent()`, `threeAgentsShareTheSlotAndEachGetsItsOwnAnswer()`, `connectsReadOnlyFollowsEventsAndMeasuresLatency()`, `eventLimitAppliesToOneEventAndReleasesQueueAfterOverflow()`, `timeNextAgentAfterMarker()`, `fillBehindAnApproval()`, `exportBeyondOneHundredThousandKeepsEveryMessageInOrder()`, `installsTheRealGooseRelease()`, `installsTheRealOpenInterpreterRelease()`, `installsTheRealPiRelease()`, `installsTheRealOpenCodeRelease()`, `sendDuringLocalDownload()`, `keepOneCoordinatorAliveAcrossRooms()`, `manyAgentsMixedTrafficLeavesNothingBehind()`, `sendWhileReadingToolsInAnotherRoom()`
+
+**sc-app2**
+
+`warningPictures(inbox:dark:)`, `roomInboxMemoryAndProjects()`, `comparisonsForABurstOfLargeApprovals()`, `compareRoutingCosts()`, `changedScreens()`, `mainInterfacesInLightAndDark()`
+
+
+### Performance and recovery
+
+Each debug measurement used the actual baseline or corrected test products and the same synthetic 10,000-message history. Two 230-send and two 500-send fills per revision, with other tests active. The unweighted mean of per-fill p99 values is not a pooled tail. These results do not establish a speedup.
+
+| Build | Round | Sends | Fill ms | p99 ms | Slowest ms | Over 50 ms |
+|---|---:|---:|---:|---:|---:|---:|
+| basebench | 1 | 230 | 40.5 | 0.532458 | 2.164791 | 0 |
+| basebench | 1 | 500 | 91.4 | 0.435125 | 3.177791 | 0 |
+| basebench | 2 | 230 | 39.4 | 0.453166 | 2.259916 | 0 |
+| basebench | 2 | 500 | 85.5 | 0.418292 | 2.605042 | 0 |
+| afterbench | 1 | 230 | 80.6 | 1.966792 | 7.559792 | 0 |
+| afterbench | 1 | 500 | 95.5 | 2.081667 | 2.444 | 0 |
+| afterbench | 2 | 230 | 37.5 | 0.379083 | 2.148375 | 0 |
+| afterbench | 2 | 500 | 110.8 | 2.378292 | 5.401417 | 0 |
+
+The release-style window probe exercises main actor scheduling as well. Each mode enqueued 230 messages and tested cancellation/quit or forced interruption before reopening. A verified recovery requires 230 paused tasks, one interrupted task, no active approvals and no writes. In the first long-room run, coordinator work was below 0.3 ms for both slow sends. The UI returns took 56.59 and 53.92 ms.
+
+| Instrumented run | History | Fills | Sends over 50 ms | Worst ms | Verified reopens |
+|---|---:|---:|---:|---:|---:|
+| room1000 | 1000 | 2 | 0 | 48.989 | 2 |
+| room10000 | 10000 | 2 | 2 | 56.835 | 2 |
+| instrumented-1 | 10000 | 2 | 1 | 51.771 | 2 |
+| settled-build-1 | 10000 | 2 | 0 | 20.681 | 2 |
+| settled-build-2 | 10000 | 2 | 0 | 11.540 | 2 |
+| instrumented-2 | 10000 | 2 | 0 | 37.630 | 2 |
+
+The extra comparison orders immediate, settled, settled and immediate. Only the scratch variant waited two seconds before beginning the fill. This does not change acceptance timing or the app. A separate 500-send diagnostic repeated twice at 10,000 messages (sc-diagnostic) showed five sends over 50 ms in 1,000, all during return. Worst 83.59 ms. Both recovered with 500 paused, one interrupted, no approvals or writes. The original stack capture was empty. A later, shorter capture succeeded as described below. Timing alone cannot identify the blocking function. SC-048 remains open.
+
+#### Subsequent diagnostics
+
+A shorter sample of the same disposable binary captured 598 main-thread samples in `child-room.sample`. The first 500-send fill had three slow UI returns and a separate 61.94 ms coordinator stall. The second fill had one slow return. The highest send time was 84.42 ms. Both reopens passed. Sampling changes execution and the aggregated stacks cannot locate a specific delayed send. These diagnostics are separate from the 230-send acceptance checks.
+
+The mixed workload completed all assertions. Six overlapping reviews saw a maximum send of 6.04 ms. During a separate local 64 MiB download one of 230 sends reached 105.96 ms. Three more transfers on each of the original and revised Kit binaries saw no send above 50 ms in 690 per revision. Maxima were 1.69 ms before and 3.98 ms after (`sc-download-basebench-1..3`, `sc-download-verify-1..3`). The isolated result is a risk to investigate. This sample cannot establish a regression or prove a fix.
+
+#### SQLite and slow sends
+
+Two rounds each exercised quit and forced termination in a scratch copy of the reviewed source. The only instrumentation recorded system uptime around the existing hard-limit checkpoint and slow sends. No write limit, task ordering or timing target changed. These measurements include instrumentation overhead. The log is `sc-wal-room`, the diagnostic checkout is `scratch/board25/sc/trace-src`.
+
+| Trial | Send | Send ms | WAL pages | Checkpoint ms inside send |
+|---|---:|---:|---:|---:|
+| 1 | 46 | 55.45 | — | 0.00 |
+| 2 | 45 | 55.05 | — | 0.00 |
+| 3 | 35 | 58.54 | — | 0.00 |
+
+Of 3 wall-clock intervals over 50 ms, 0 overlapped an 8,000-page hard-limit checkpoint. The timing comparison can narrow investigation but cannot demonstrate that changing the limit or weakening durability would improve the user experience. Keep the durability bound. All 4 reopen checks retained the 500 paused tasks, the one interrupted task, zero approvals and zero writes.
+
+#### Final rerun with other board jobs finished
+
+The ordinary timing probe (`sc-idle-room`) ran four additional 230-send fills against 10,000 previous messages, with no diagnostic sleep, sampler, extra logging, builds or other board test runners. Two of 920 sends took over 50 ms. Both were send 35 in their respective fills, at 52.36 and 53.73 ms. Each spent under 0.3 ms in the coordinator and more than 52 ms returning to the UI. All four reopens preserved the queue and produced zero writes. Combining only the 230-send immediate fills at 10,000 messages on the same binary gives **5 of 2,300** over the limit. The 920 delayed sends and all 500-send diagnostics are excluded. SC-048 remains open. Measure the first transcript layout and UI updates around send 35 on this same fixture.
+
+---
+
+## Earlier board record
+
 # Regression report · ShadowCode for Mac
 
 Updated on 24 December 2026. It covers the corrections from tag `board1-before-fixes` to `fc80c2c8`, version 3.0.2.
@@ -269,3 +502,184 @@ The owner's library was put back afterwards, and the installed 3.0.1 was not tou
 - Two packaged copies of the app side by side. The lock was tested with two processes that use the real engine.
 - The complete Rust test suite. Five of its files were run in isolation for SC-095.
 - A notarized build. The packaged test app was built, checked and started at `7ad464d2`, and the room probe passed. A release needs the real signature, Apple's approval and a checked first start.
+
+## 26 December 2026 UTC · Selected local results through 03:38 UTC
+
+The source window runs from `ccebf5fe` through `194ddf2e`. Each tag identifies `evidence/sc/runs/<tag>/` in the separate campaign package. Read `plan.json` for the starting commit and local changes, `result.json` for completion and `stdout.log` for failures. Selections overlap. A run with edits belongs to those inputs, even when a later commit contains the correction.
+
+| Scope | Receipts and limits |
+| --- | --- |
+| Intake | `b0-discover` listed 710 Kit and 275 App methods. `b0-core` recorded 679 passes and 31 skips. `b0-history-events` exercised the long export. `ui-types1`, `ui-build1` and `ui-test1` completed, including 870 web tests. The two full App styles are pending. |
+| SC-138 | `rcpt2-test_supervisor` passed 21 controls including early zero exit, nonzero exit, signal, timeout and truncation. `guard1-shipped` covered three methods. `b0-exit-parallel1` had 46 passes and two skips. No complete serial and parallel reproduction exists. |
+| Bridge | `bridge-recheck-red1` failed 5 of 20. `bridge-recheck-green1` passed 51 with the revised grant and pagination checks. Synthetic connections only. |
+| Recovery | `recover2-red1` failed 8 of 9. `recover2-broad1` passed 45. Further cases failed in `ownership-red1`, `journal-red2` and `journal-red3`. On edits based on `43f856fe`, `journals-green1` passed 58. `journals-green2` passed 75 including the two-commit restart and 30-second Undo boundary, with one long-export skip. `194ddf2e` excludes the unresolved model replacement fixture. |
+| Interaction and privacy | `journeys-red1` failed 9 of 11. `journeys-green1` still failed a clipped approval case. `journeys-green2` passed 19 and `setup3-green1` passed 25 including Back, deselection and clipped quoted values. Keyboard events were synthetic. |
+| Rust | `rust3-fmt`, `rust3-clippy` and `rust4-build` succeeded on earlier inputs. `rust4-investigate` at `b8ea00d7` reported five failures across four targets plus a separate nested-output parsing issue. Two focused timing checks in `prepare-trace1` cannot clear those failures. |
+
+SC-048 uses ten fills of 230 sends with 10,000 earlier messages and a pending approval. The timer starts immediately before enqueue and stops on main-actor return. The historical misses were 56.834708, 54.219458, 51.771375, 52.355084 and 53.733917 ms. The original individual fast samples are unavailable. See `registers/history/INCIDENTS.md` and `evidence/sc/room/board25/original.json` in the campaign package. No new qualifying trial is recorded.
+
+### Mac build 1275 · precommit evidence
+
+On 26 December UTC, `publication7-red2` and `recovery8-red` exposed model replacement, countdown and recovery failures. After corrections, `publication8-green` passed all 53 selected Swift functions with no skips on the working sources committed through `eba765a0`. This was a focused run. The earlier Rust attachment and diagnostic controls passed, but the interrupted integration run supplied no final result. The campaign ledger records checks on the committed tree separately.
+
+Build 1273 passed 17 named and 53 focused Swift functions in separate groups. Rust formatting, desktop build, Clippy, the attachment checks, worktree cases and integration suites passed with three opt-ins ignored across the worktree and integration groups. Those results apply to that revision only.
+
+Independent follow-up exposed two gaps in the earlier checks. In `ownership9-red`, an edited download with its old modification date could be deleted or replaced after relaunch. A damaged salt word in a database log could hide Undo. The ordinary download update control passed. Build 1275 includes tests for both failure paths and the corresponding changes. Final results are recorded separately from this commit.
+
+Build 1274 passed the four newly reproduced variants and the existing controls. A further test on those sources, `reset10-red`, found that clearing both salt words together could still expose a stale deletion. The separate SQLite RESTART control completed without an issue. Build 1275 checks the entire salt independently of the commit marker.
+
+### 26 December · Local build 1278 · precommit evidence
+
+On build 1275 the Kit run recorded 751 passes, 31 skips and one reopening conflict. Both late-write and approval-reopen controls failed before the first correction. The first patch passed 56 focused tests. Further review reproduced a retained log and repeated profile cleanup. A subsequent test macro failed compilation. The next two focused runs passed 24/27 and 25/27. Closing a WAL-format file without its log broke read-only access. Switching format through SQLite restored those reads while allowing pinned snapshots to finish.
+
+The last focused run passed 27 of 28 functions, including all eleven two-copy cases. It failed the idle checkpoint drain assertion with 1,146 pages outstanding. A separate isolated execution passed in 8.504 seconds overall. No deadline changed. Record both outcomes. The last product patch digest was b66805f559ac835cc5ec96913c8034e87b4cfcaa2b7522d3141201164b080ea1 before documentation. No full-pass or score credit.
+
+For SC-138, 32 verifier tests passed. Both verifiers correctly rejected 12 malformed controls and accepted three valid samples. If both records omit the same argument consistently, the Swift discovery record alone cannot identify the omission.
+
+### 26 December · Local build 1279 · precommit evidence
+
+On 1fc81f6e, sc4local-parallel passed 46 with two skips. sc4local-core ran 791 methods with 755 passed, 31 skipped and five failed. The independent completion verifier rejected it. The restart tests and the conflict journal hit integrity refusals, the approval deadline expired early and the writer test made only 16 attempts. No loss was reported.
+
+Before the lifecycle correction, k5start-red passed nine and failed four of 13 methods. Both stop modes left a starting helper alive. A stale release, an uncached session and both wizard operations failed their checks. The child-exit tests passed, including no automatic replay and exactly one successful explicit retry.
+
+After correction, k5start-fix passed 57 of 57 across 11 suites, with zero skips. The log drained from 1,146 pages to zero in 0.600 seconds after snapshot release. There were 102 attempts during the initial 1.5 seconds, 103 overall, ten saves and 20 reported files retained. The selected run used an incremental build on external storage. No new clean streak, customer workflow score, endurance or hosted credit. Production remains paused.
+
+### 26 December · Local build 1280 · precommit evidence
+
+On the 1279 continuation, k6profile-red passed only the pinned-reader reopen. Six checks failed across shared profiles, bot transport and wizard cancellation. The first attempted correction failed compilation because it looked up the owner on an unwrapped session. With the cached record preserved, k6profile-red2 passed the original seven controls and exposed three additional failures in deferred cleanup, deletion and saved connection state.
+
+After correction, k6profile-fix2 passed 176 with no failures and one opt-in export skip. k6overlap-red then reproduced quit overtaking deletion during a suspended close. With the final guard in place, k6overlap-fix passed 50 of 50, including two nonvisual wizard checks. All fixtures used test profiles, local helpers or synthetic transports. The selected runs overlap and use a shared incremental compiler cache. They earn no full-run or endurance credit.
+
+### 26 December · Local build 1281 · precommit evidence
+
+Build 1280 passed 15 record tests, 43 script tests and a 1,768-file scan. The separate export check preserved all 100,001 rows. The parallel attempt was deliberately stopped at 175.49 seconds after tracing the blocked launch to SessionPermissionTests. No completed run summary was captured and the supervisor rejected the attempt. The corrected k7permission group passed 17 with the long-lived coordinator endurance opt-in skipped. The delayed opening test passed in 0.703 seconds. No complete pass credit.
+
+### 26 December · Local build 1282 · precommit evidence
+
+The four-byte line control received both five-byte records. The removal control lost its agent and failed the second turn. Discovery delayed quit by 20.085 seconds and launched two helpers. The silent handshake control already passed for a room and an unsaved probe. The new checks use disposable profiles and local stand-ins.
+
+Both validators accepted 20 malformed approval matrices before correction. Each now rejects all 20 and accepts four valid orderings across the two methods. The product verifier passed 18 unit tests. No visible window, provider session or endurance result is inferred.
+
+All ten focused Swift methods passed on the corrected working tree with no skips. The discovery test finished in 1.713 seconds including setup and reopening. Only one version helper started. Both keep and delete choices worked on idle profiles. The byte test also exercised an exact-limit emoji, an oversized UTF-8 line and an oversized unfinished line.
+
+### 26 December · Mac build 1283
+
+Cancelling program discovery from the caller stopped one synthetic helper, preserved the connection and kept the library open. Two room changes opened an extra session without a prompt. A program switch and a revoked global grant allowed a scripted prompt. After validation changes 72 focused methods passed and two opt-ins skipped. Two more controls reproduced incorrect status after replacement during a launch or check.
+
+After protecting connection records, 101 methods passed across seven suites with only the export and endurance opt-ins skipped. The unchanged program recovered after launch, the replacement kept its own status, and changing instructions left the pending request intact. The tests use isolated scripted adapters. No live account, production action, new score or qualification credit.
+
+### 26 December · Mac build 1284
+
+Local development checks against the changes above 1283. Discovery listed 818 Kit and 288 app methods. Before correction, observing room activity reported an unnecessary change. Six simulated clicks held onto their handlers. The scripted stop and concurrent retry case already passed for both a pending file edit and a live reply, including prompt order, one dispatch per accepted retry and no edit on cancellation.
+
+After correction the focused plain run passed eight methods and skipped the opt-in warning pictures. The stamped run with pictures enabled passed eleven of eleven. Both exercised all twelve changed and unchanged approval routes. The two runs respectively returned from 34 and 38 synthetic clicks. The stamped run produced 108 PNG files, including all four changed-file warnings. An earlier interrupted run lacked a supervisor exit receipt and receives no credit. Both complete runs exited on a worker. The trace was enabled for diagnosis.
+
+Before the activity change, a 16-condition diagnostic over small and large rooms, immediate and settled views, active and idle streams, tracing on and off, recorded nine sends over 50 ms out of 7,360. All 32 reopens passed. After the change a separate immediate, large, traced diagnostic over six fills recorded 1,380 sends. Median 0.074250 ms, p95 0.179833 ms, p99 20.622292 ms. Both misses occurred at send 40, taking 52.165250 and 50.013833 ms. Each spent less than 0.3 ms inside the coordinator. All six reopens passed. The different workloads cannot establish a speedup. Neither result qualifies the candidate.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1285
+
+The archived ccebf5fe checkpoint had 1,743 source files and 985 test methods. The ordinary app set passed 269 and skipped six. The shipped control style passed 273 and skipped two. The 151 pictures and tests belong to the historical comparison.
+
+For this local series the first window run failed three methods. The fairness check failed seven of fourteen. An independent challenge failed both new Kit checks, including 647 losses during model progress. Four of five app checks failed, including stale Pause and wrong foreground and background plans. Thirteen Kit checks passed after correction. A later focused selection passed 14 Kit and 11 app checks. Final test harness work came after those checks.
+
+SC-138. The new offscreen native click and nested event loop comparisons each ended on the main thread with status zero after only one of four methods. The outer loop stopped 525 and 581 ms after the last recorded window close. Both incomplete runs were rejected. Direct command dispatch and the final SwiftUI control each completed four methods and eight cases on a worker. The latter covers pointer, keyboard and accessibility paths. The caller in the two historical incidents remains unknown.
+
+SwiftUI re-enabled a manually disabled fixture. The initial disabled-delivery diagnosis is withdrawn. Checking the role on its owner broke alert commands and passed only three of seven methods. Separate controls exposed the actual failure. An enabled native command ran once and returned false. The disabled command stayed at zero. The same two-method comparison passed after checking the exposed element.
+
+The shipped-style run then passed 66 of 67 methods. Expires changed and saved the expected date despite the accessibility return. The focused switch and command selection passed three of three. With the same 67 methods and arguments, the repeat passed all 67 with no skips and completed on a worker. The 130 main and 20 setup captures have verified file digests. Discovery found 831 Kit and 298 app methods. All 50 script tests passed. These focused results cover engineering changes. A frozen full run, endurance, timing and independent scoring are still outstanding.
+
+Eight separate ordinary-style workers completed the identical five-job method against prebuilt tests and isolated profiles. Both executable sets, unchanged fixture and corresponding source identities were checked before and after. See Product Excellence for the relaunch comparison.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1286
+
+After one compiler rejection of a private fixture type the first new selection ran 12 methods and failed ten. Withdrawal while reading and cancellation before publication already passed. The correction passed a 28-method selection and then 55 in the expanded ordinary style.
+
+The second challenge exposed three failing methods out of five. Both the original three-announcement priority control and actual project memory refresh passed. After the corrections, all 36 selected tests passed, including both variants of the completed older task. In the shipped control style all 33 selected methods passed with 39 parameter cases and no skips. Both sets were drawn from the same 1,142 methods, with 835 Kit and 307 app. The new pointer cases used independent agent IDs named Ada and verified both proposed edits against the bytes of a single file. Recorded bytes, banner text, activity and the synthetic announcement matched the chosen proposal.
+
+The 44 image files passed structural and digest checks. The inspected dark compact and light default states showed the kept edit and an Undo action. Measure the smaller text in the resolved inspector next. These tests are focused checks. The two earlier selections cover different source revisions. None is a full candidate pass.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1287
+
+The four-method challenge on the prior implementation failed two methods with three issues. The two resumed cases restored the wrong history. Standard light contributor text missed the contrast floor. Plans delivered during a read and before a deferred room load remained correct.
+
+After removing the temporary startup trace, discovery found 1,144 methods. The focused ordinary run passed 43 of 44 methods with 16 parameter cases. The SDK 15 control style passed 8 methods with 10 parameter cases and produced 36 PNGs. The stamped selection had no skips. The ordinary run skipped the opt-in coordinator lifetime method. The first supplemental selection used an end anchor that matched no tests in Swift. The supervisor rejected its zero exit. A separate 60-second run selected the method by its name, verified the one expected identity and passed with 723 rooms, 2,169 turns and 181 successful undos. Both interface selections exercised the update and clear after reversed dispatch order. Both captions cleared 4.5 to 1 in standard and increased contrast in light and dark modes.
+
+For SC26-73 the native comparison's first attempt stopped at a sidecar check. The corrected fixture requested nonpersistent WAL on both writers and checked the standalone main file after each close. All 12 profiles passed the read, write rejection, marker and integrity controls. Median first write was 123.379 ms with the current policy and 138.313 ms with the alternate close. Preserve the unfavorable first attempt. This comparison gives no full regression, endurance or acceptance credit.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1288
+
+On the previous code the five-method challenge produced six history failures and four contrast failures across two methods. Three control methods passed. Both update and clear were tested with 199 intervening submissions in this room or elsewhere, leaving exactly one of the original pair on a 200-task page.
+
+Discovery found 1,145 methods. The focused ordinary selection passed 53 with 64 parameter cases. The SDK 15 selection passed 9 with 14 parameter cases and saved 36 PNGs. Neither selection had skips. The two captions and four headings cleared 4.5 to 1 in light and dark, with and without increased contrast, in both styles. These are development receipts, separate from full clean regression, endurance and qualification.
+
+On the preceding 1287 Release diagnostic, all 1,380 sends were accepted in order, with no duplicates and six successful reopens. Median, p95, p99 and maximum were 0.077, 0.192, 13.149 and 76.365 ms. Four sends exceeded 50 ms. The trace and the trial size both differ from the final required workload.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1289
+
+Discovery found 1,146 methods. Across the inspector change, the standard controls passed 18 focused methods with 31 parameter cases. The SDK 15 style passed 19 with 31 parameter cases, including 36 room and navigation images, four compact inspector images, four sidebar images and two window sizes. Neither selection skipped a test. The new challenge starts open and closed, switches rooms with the inspector hidden, delivers a plan, tests presentation mode and checks for stale information after returning.
+
+Six instrumented fills per variant held 10,000 prior messages and 230 immediate sends per fill. The closed inspector change had one late call at 51.620 ms. Removing the explicit message ID saved no measurable first-draw CPU. The rejected shared editor timed out and its repeat recorded late calls at 50.907, 52.633 and 57.337 ms. Each completed set of six fills reopened six times. An incomplete checkpoint span prevents a full timing analysis of the editor repeat. No experiment qualifies the final workload.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1290
+
+A Swift 6 fixture compiled the actual probe file in isolation. Its synchronized background worker exercised both boundaries, a complete interior checkpoint, an unsuccessful checkpoint and an invalid second finish. Nine span checks and all 23 room verification tests passed, including rejection of the original unfinished span. The release configuration of the private app built and verified with the diagnostic flag. The standard distribution excludes this code.
+
+With recording off, 1,380 immediate sends across six new large rooms and six verified reopens returned a median of 0.074 ms, p95 of 0.190 ms, p99 of 26.337 ms and maximum of 70.489 ms. There were two late calls at 52.220 and 70.489 ms. In both, application return to the main actor took over 50 ms. Recording on for a further 460 sends and two reopens gave a 43.640 ms maximum with both boundary snapshots present in each trace. All eight fills delivered in order. Different loads and sample sizes preclude attributing the difference to tracing. Neither workload earns qualification credit.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1291
+
+The application change alone completed 1,380 immediate sends without tracing and another 1,380 with tracing. All 12 rooms reopened in order. For the untraced calls the median, p95, p99 and maximum were 0.074, 0.172, 24.154 and 46.275 ms. With recording enabled these were 0.077, 0.190, 25.417 and 48.670 ms. Median observer CPU on busy first draws was 26.107 ms across two controls and 25.679 ms across six changed fills. Median time from selection to the end of that observer was 96.869 and 98.973 ms. These diagnostics do not establish the final 2,300-send result.
+
+Adding the control challenges brought discovery to 1,148 methods. The standard controls passed 20 methods with 33 parameter cases, and the SDK 15 style passed 21 methods with 33 parameter cases, including the extra picture fixture. There were no skips. The stamped selection produced all 42 expected images. A visual check of the compact light approval capture showed two task rows with separate Stop buttons and an unobstructed message field. Full clean passes, endurance, hosted evidence and reviewer votes remain outstanding.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1292
+
+An independent source review checked the Unix socket path length and directory checks, and verified the available Darwin APIs in the dependency pinned by the lockfile. A further test now checks a missing or mismatched compile-time root when the test environment requests one. All four changed sources passed Rust 1.95 formatting both on isolated copies and after applying the same bytes in the review checkout. The offline build, compiler warnings, process tests and full regression catalog require a clean local commit for their isolated source snapshot. Their results remain pending at this checkpoint. No live service, ordinary desktop profile or paid model was used.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1293
+
+Build 1292 serial diagnostic, 45 completed groups, 1,111 matched successes, one failed, 15 ignored and 404 unmatched of 1,531 planned identities. No streak credit. Rechecking the original binaries on the external SSD gave 6/6 configuration and 17/17 recovery passes. Configuration took 4.58 s and recovery 59.75 s inside the test harness.
+
+Working revision for build 1293, strict C compilation, absent proxy and occupied port refusal checks passed. Both returned 125 without starting the command. Rust formatting and Swift parsing passed. No Rust or Swift behavioral coverage is inferred. Require both queue presentations, full engine recovery, both inventories, complete clean regressions, continuous endurance and fresh independent reviews. See [the project learning history](../.ai-learning/BOOKMARK.md).
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1294
+
+The 1293 shipped-style run recorded 309 passes, two benchmark skips and two failures in 313 methods. The two failures were the room burst and long-reply timing. Earlier 1294 trials also retained failures, including an unsuccessful checkpoint deferral experiment that was removed.
+
+The final 1294 working Swift inventory contained 840 library and 318 app methods. The selected groups passed 93 executions covering 74 distinct methods. The seven launch and library methods included quit during a pending listener bind. All three lifetime paths released their stores with the file descriptor count returning to 10. Four long-reply medians were 18.206, 16.423, 17.237, 17.258 ms. The original comparison against one eighth of a full render and the 20 ms threshold both applied. No idle CPU cost was deducted.
+
+Seven final Rust data tests and 20 selected recovery integration cases passed, including directory sync failures and preservation of an omitted original. The command-line recovery case requires a matching desktop build. The full workspace run remains pending. These diagnostics carry zero certification credit. See [Bookmark](../.ai-learning/BOOKMARK.md) for the retained mistakes and the next checks.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1295
+
+Build 1294 passed 316 app methods with no failures. The two skipped comparison benchmarks passed in Release. All 318 identities were reconciled. The original room case observed both lists in about 53 ms. Long-reply updates met both timing limits. The supervisor matched 139 app pictures and 20 setup pictures to their recorded digests. These results remain attached to that build.
+
+Working build 1295 discovered 1,160 Swift methods. The launch and lifetime group passed 10 methods, gateway and scheduler checks passed 23, and setup and credential checks passed 23. Rust data tests passed eight unit and 20 selected integration methods. The command-line recovery method needs a matching desktop binary. No streak, endurance or review credit. See [Bookmark](../.ai-learning/BOOKMARK.md).
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1296
+
+On build 1295, the full 318-method app check had 315 passes, one failure and two skips. Both skipped benchmarks passed separately in Release. The full check failed the 20 ms limit with a 21.322 ms median and a 36.279 ms maximum. Whole-reply time was 216.793 ms.
+
+On the 1296 working sources, discovery found 842 kit and 320 app methods. The last 45 focused executions covered 24 distinct methods. All passed. Seven long-reply medians ranged from 12.279 to 19.243 ms. The largest individual sample was 34.101 ms. No idle subtraction. Thresholds and timer boundaries stayed unchanged. The two added methods compare 196 input pairs, large unfinished and completed Unicode code blocks, and the full ordered accessibility text of a scrolling 313-paragraph reply. These checks provide no certification credit.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1297
+
+On 1296 the Debug and both Release listings matched at 1,162 Swift methods. The full customer-style app run passed 318 with two skips. Both benchmarks passed separately in Release. The long-reply median was 15.930 ms. Each original 2,300-send trial had zero misses with maxima of 45.510, 42.592 and 42.532 ms. Broader diagnostics still recorded late sends.
+
+Seed 271003 completed 22 of 39 steps on 1296. Rust ran 95 suites with 1,522 passes and 20 ignored. The matching desktop and command-line recovery test and the separate built-project cleanup passed. The stalled download test failed at step 23. Zero clean passes.
+
+On the working sources, six original repeats failed before body receipt. The revised test passed its direct cargo run and 12 isolated repeats. Separate local copies with body timers changed to 58 and 62 seconds failed at the early and late assertions respectively. The saved-page parser passed in the initial diagnostic. After preparing the offline web interface, formatting, bundle validation and full workspace lint passed on the final patch. These diagnostics have no qualification credit. See [Bookmark](../.ai-learning/BOOKMARK.md).
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1298
+
+Build 1297 matched all 1,162 Swift names. The customer-style app run passed 318 methods and skipped two benchmarks that passed separately in Release. The three original 2,300-send trials passed with maxima of 41.446, 46.466 and 42.242 ms. The broader workload still had delays. Seed 271013 stopped after 20 completed steps. The ownership test expected one model request and observed zero.
+
+A separate diagnostic on 1297 ran all 95 Rust suites with 1,522 passes and 20 confirmed ignored tests. Six repeats of the original ownership group passed. An isolated one-second delay before accepting the local model connection reproduced the original failure. The revised method passed with the delay. The six ownership methods passed with and without the delay. Formatting, focused lint, stalled download and saved-page parsing passed. The delay was confined to the diagnostic copy. No clean streak or endurance credit. See [Bookmark](../.ai-learning/BOOKMARK.md).
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1299
+
+Build 1298 cleared the Rust workspace in both attempts with 1,522 passes, no failures and 20 ignored. In the first attempt the built UI cleanup exceeded the 30-second inspection limit. In the second, a verified disposable copy on the external SSD allowed the same test to inspect 15,435 entries in 6.156 s. The stalled download and saved-page cases passed. The 870 web UI tests passed. Of 1,162 Swift methods, the core run passed 811 and skipped 31. Plain app passed 314 and skipped six. The SDK 15.0 run passed 317, skipped two and failed one. Both attempts remain failed.
+
+The failure left no messages on return to the first room. In the same 24-method customer-style selection on the same executable, the burst failed on Scratch in 9.868 s including the wait and passed on the external SSD in 0.270 s. Instrumented repetitions passed. A pinned-reader test exposed dependence on the long reader. The first new cross-connection fixture stopped at the library protection check. Opening both stores before the burst exposed a stale pin on the short path and then on return to the regular reader.
+
+Build 1299 listed 1,165 methods. On the final working patch three focused checks passed, then all 62 selected storage and lifecycle checks including those three. Both 24-method room-model selections passed. The 113 executions cover 86 unique methods. The switch-back checks preserved the five-second wait, required the selected room, compared all 514 task IDs and verified every message in order. A 1 MiB reply and a 1,025-row history used the separate reader. These checks carry no full-pass, endurance or board credit.

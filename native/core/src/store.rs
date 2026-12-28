@@ -305,6 +305,7 @@ impl Store {
 
 impl Store {
     pub fn open(path: &Path) -> Result<Self> {
+        crate::data::check_database_recovery(path)?;
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }

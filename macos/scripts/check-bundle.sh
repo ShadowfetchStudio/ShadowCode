@@ -15,6 +15,7 @@ for binary in "$main" "$watchdog" "$server"; do
     [[ "$(lipo -archs "$binary")" == arm64 ]] || fail "${binary##*/} is not arm64-only"
 done
 "$HERE/stamp.sh" --check "$main" "$watchdog"
+python3 -B "$HERE/runtime_paths.py" "$main" "$watchdog"
 # The model server draws nothing, so it keeps the SDK it was built with.
 minimum="$(xcrun vtool -show-build "$server" | awk '$1 == "minos" { print $2 }')"
 [[ "$minimum" == "15.0" ]] || fail "llama-server needs macOS $minimum, expected 15.0"
@@ -22,6 +23,7 @@ minimum="$(xcrun vtool -show-build "$server" | awk '$1 == "minos" { print $2 }')
 # Every license file is listed in the notices, and every one listed is there.
 licenses="$APP/Contents/Resources/Licenses"
 notices="$licenses/THIRD_PARTY_NOTICES.md"
+[[ -s "$licenses/NOTICE" ]] || fail "NOTICE is missing or empty"
 [[ -s "$notices" ]] || fail "THIRD_PARTY_NOTICES.md is missing"
 # The `|` before the name limits this to the component table's last column.
 listed="$(grep -oE '\| `[A-Za-z0-9._-]+-LICENSE\.txt` \|$' "$notices" | grep -oE '[A-Za-z0-9._-]+-LICENSE\.txt')"

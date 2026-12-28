@@ -177,19 +177,34 @@ export function AboutPage({
           <code>{about.license.third_party}</code>.
         </p>
       )}
+      <h4>Reporting a problem</h4>
+      <p className="hint" id="report-guidance">
+        GitHub issues are public. Give your version and steps to reproduce the
+        problem. Keep the raw app log private. If needed, choose Settings ›
+        Advanced › Health › Preview diagnostics export. Share only the relevant
+        excerpt after removing private details.
+      </p>
+      <p className="hint">
+        Report security issues privately. If the private form is unavailable,
+        ask for a private contact in a public issue without giving details.
+      </p>
       <nav className="about-links" aria-label="ShadowCode links">
         <a href={about.links.release_notes}>Release notes</a>
         <a href={about.links.repository}>Source code</a>
         <a href={about.links.license}>License</a>
         <a href={about.links.user_guide}>User guide</a>
-        <a href={about.links.issues}>Report a problem</a>
+        <a href={about.links.issues} aria-describedby="report-guidance">
+          Report a problem
+        </a>
+        <a href={`${about.links.repository}/security/advisories/new`}>
+          Report a security issue privately
+        </a>
       </nav>
       {canPickFiles() && (
         <div className="about-logs">
           <p className="hint">
-            ShadowCode keeps a log for bug reports: which tasks ran, errors and
-            timings. It never holds your prompts, answers or files, and secrets
-            are removed. Attach it when you report a problem.
+            The app log can contain file paths and private model names. Open it
+            here for your own troubleshooting.
           </p>
           <button
             type="button"

@@ -81,10 +81,10 @@ import Testing
         #expect(view.views(NSTextView.self).contains { $0.string == "Look at these" })
         let labels = await view.elements().map(\.label)
         #expect(labels.contains("Remove attachment kept.txt"))
-        #expect(labels.contains("Remove attachment lost.txt, missing"))
+        #expect(await view.elements().contains { $0.label == "Remove attachment lost.txt" && $0.value == "Missing" })
         try view.shoot("composer-attachments")
         // Removing one is saved, and so is a draft with files and no text yet.
-        #expect(await view.press("Remove attachment lost.txt, missing"))
+        #expect(await view.press("Remove attachment lost.txt"))
         await view.settle(1)
         #expect(try await app.coordinator.draft(roomID: room.id)?.attachments == [kept.path])
         view.close()
@@ -214,7 +214,7 @@ import Testing
             return words
         }
         for (place, words) in [("a compact task", await read(CompactTaskRow(task: task))), ("an agent's row", await read(ConnectedAgentRow(agent: agent))),
-                               ("a mention", await read(ComposerView(room: room).suggestion(agent, chosen: false))), ("an activity row", await read(ActivityTaskRow(task: task)))] {
+                               ("a mention", await read(ComposerView(room: room).suggestion(agent, chosen: false, directory: app.model.agents))), ("an activity row", await read(ActivityTaskRow(task: task)))] {
             let names = words.flatMap { $0.components(separatedBy: ", ") }.filter { $0 == "Ada" }
             #expect(names.count == 1, "\(place): \(words)")
         }
@@ -305,6 +305,109 @@ import Testing
 
     // MARK: SC-032, SC-029
 
+    @Test(arguments: ["Ada", "Both", "both"])
+    func matchingDisplayNamesStillOfferTwoDistinctEdits(first: String) async throws {
+        let app = try await InterfaceFixture(agents: ["Ada", "Bo"])
+        let path = app.project.appendingPathComponent("notes.md").path
+        func proposed(_ id: String, _ line: String) -> EditConflict.Candidate {
+            .init(approvalID: id, taskID: id, agentID: id, agentName: id == "one" ? first : "Ada",
+                  diff: .init(path: path, oldText: "Old\n", newText: line + "\n", insideWorkspace: true),
+                  changedLineRange: 1...1)
+        }
+        let conflict = EditConflict(id: "overlap", roomID: "one", path: path, baseText: "Old\n",
+                                    first: proposed("one", "Left"), second: proposed("two", "Right"),
+                                    overlappingLines: 1...1, hunks: [])
+        let view = HostedView(ConflictResolutionSheet(conflict: conflict), model: app.model,
+                              size: CGSize(width: 720, height: 640))
+        let elements = await view.elements()
+        let choices = elements.filter { $0.role == "AXButton" }.map(\.label)
+        let both = first == "Ada" ? "Keep both edits by Ada" : "Keep both \(first) and Ada"
+        for label in ["Keep \(first) (first)", "Keep Ada (second)", both] {
+            #expect(choices.filter { $0 == label }.count == 1)
+        }
+        #expect(!choices.contains("Keep Ada"))
+        #expect(!choices.contains { $0.lowercased() == "keep both" })
+        view.close()
+        await app.close()
+    }
+
+    @Test func theConflictResultSaysWhoseEditWasKept() async throws {
+        let app = try await InterfaceFixture(agents: ["Ada", "Bo"])
+        do {
+            let room = try await app.room("Overlap")
+            let banner = HostedView(ConflictBanner(room: room), model: app.model, size: CGSize(width: 488, height: 100))
+            defer { banner.close() }
+            let cases: [(EditConflictResolution, String, String)] = [
+                (.keepFirst, "Bo", "Kept Ada’s edit"),
+                (.keepSecond, "Bo", "Kept Bo’s edit"),
+                (.keepBoth, "Bo", "Kept both edits"),
+                (.keepBase, "Bo", "Kept the original lines"),
+                (.keepFirst, "Ada", "Kept Ada’s first edit"),
+                (.keepSecond, "Ada", "Kept Ada’s second edit")
+            ]
+            for (choice, second, outcome) in cases {
+                app.model.lastConflictResolution = ResolvedEditConflict(
+                    conflictID: "c", roomID: room.id, path: "/x/notes.md", firstAgentName: "Ada",
+                    secondAgentName: second, choice: choice, beforeResolutionText: "", afterResolutionText: "")
+                let elements = await banner.elements()
+                #expect(elements.contains { ($0.label + $0.value).contains("\(outcome) in notes.md.") })
+                let undo = try #require(elements.first { $0.label == "Undo conflict resolution in notes.md" })
+                let frame = banner.frame(of: undo)
+                #expect(!frame.isEmpty && banner.hosting.bounds.contains(frame))
+            }
+        } catch {
+            await app.close()
+            throw error
+        }
+        await app.close()
+    }
+
+    @Test(arguments: [false, true])
+    func theWideInspectorShowsCurrentWorkAfterBeingHidden(initiallyOpen: Bool) async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        do {
+            let first = try await app.room("First")
+            let second = try await app.room("Second")
+            let model = app.model
+            model.selection = .room(first.id)
+            model.showInspector = initiallyOpen
+            await model.loadRoom(first.id)
+            let view = HostedView(RootView(), model: model, size: CGSize(width: 1180, height: 760))
+            defer { view.close() }
+            func panelCount() async -> Int {
+                await view.settle(0.5)
+                return await view.elements().filter { $0.label == "Changed files" || $0.value == "Changed files" }.count
+            }
+            #expect(await panelCount() == (initiallyOpen ? 1 : 0))
+            if !initiallyOpen {
+                model.inspectorVisible = true
+                #expect(await panelCount() == 1)
+            }
+            model.inspectorVisible = false
+            #expect(await panelCount() == 0)
+            model.selection = .room(second.id)
+            await model.loadRoom(second.id)
+            let update = PlanStep(id: 1, text: "Check the new room", status: "in_progress")
+            await model.handle(.plan(roomID: second.id, agentID: app.agents[0].id, steps: [update]))
+            model.inspectorVisible = true
+            #expect(await panelCount() == 1)
+            #expect(await view.elements().contains { ($0.label + $0.value).contains("Check the new room") })
+            model.presentationMode = true
+            #expect(await panelCount() == 0)
+            #expect(model.showInspector)
+            model.presentationMode = false
+            #expect(await panelCount() == 1)
+            model.selection = .room(first.id)
+            await model.loadRoom(first.id)
+            #expect(await panelCount() == 1)
+            #expect(await !view.elements().contains { ($0.label + $0.value).contains("Check the new room") })
+        } catch {
+            await app.close()
+            throw error
+        }
+        await app.close()
+    }
+
     @Test func undoOfAConflictStaysInTheInspectorAfterItsBannerIsClosed() async throws {
         let app = try await InterfaceFixture(agents: ["Ada"])
         let room = try await app.room("One")
@@ -322,6 +425,7 @@ import Testing
         app.model.showInspector = true
         await view.settle(1)
         #expect(await view.elements().contains { $0.label == undo })
+        #expect(await view.elements().contains { ($0.label + $0.value).contains("Kept Ada’s edit") })
         view.close()
         await app.close()
     }

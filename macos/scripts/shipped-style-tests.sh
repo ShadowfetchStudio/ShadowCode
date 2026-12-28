@@ -51,10 +51,14 @@ echo "runner stamp: $stamp (${bundle##*/}${filter:+, filter $filter})"
 
 platform="$(xcode-select -p)/Platforms/MacOSX.platform/Developer"
 log="$work/run.log"
+events="${SHADOWCODE_TEST_EVENTS:-$work/events.jsonl}"
+[[ ! -e "$events" && ! -L "$events" ]] || { echo "Use a fresh SHADOWCODE_TEST_EVENTS path" >&2; exit 1; }
+swift test --package-path "$PACKAGE" ${options[@]+"${options[@]}"} list --skip-build > "$work/plan"
+source "$HERE/test-log.sh"
 status=0
 DYLD_FRAMEWORK_PATH="$products:$platform/Library/Frameworks:$platform/Library/PrivateFrameworks" \
 DYLD_LIBRARY_PATH="$products:$platform/usr/lib" \
-    "$runner" --test-bundle-path "$bundle" --testing-library swift-testing --no-parallel ${filter:+--filter "$filter"} 2>&1 | tee "$log" || status=${PIPESTATUS[0]}
+    run_shadowcode_logged_test "$log" "$runner" --test-bundle-path "$bundle" --testing-library swift-testing --event-stream-output-path "$events" --no-parallel ${filter:+--filter "$filter"} || status=$?
 
 if [[ $status -ne 0 ]]; then
     if grep -q 'Test run with' "$log"; then
@@ -69,4 +73,5 @@ if ! grep -Eq 'Test run with [1-9][0-9]* tests? .*passed' "$log"; then
     echo "No test ran to the end in the control style customers get (runner stamp: $stamp)." >&2
     exit 1
 fi
+python3 -B "$HERE/verify_tests.py" app "$work/plan" "$events" "$log" ${filter:+--filter "$filter"}
 echo "Passed in the control style customers get (runner stamp: $stamp)."

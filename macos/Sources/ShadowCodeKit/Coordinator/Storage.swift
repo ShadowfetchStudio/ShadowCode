@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// Disk use of ShadowCode's data folder, measured (allocated sizes), by category.
@@ -74,18 +75,44 @@ public enum DiagnosticsExport {
         out += "## Recent activity (newest first)\n"
         let iso = ISO8601DateFormatter()
         for event in activity.prefix(500) { out += "\(iso.string(from: event.at)) [\(event.kind)] \(event.text)\n" }
-        let logs = ((try? FileManager.default.contentsOfDirectory(at: paths.logs, includingPropertiesForKeys: nil)) ?? [])
-            .filter { $0.pathExtension == "log" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
-        for log in logs {
-            guard let handle = try? FileHandle(forReadingFrom: log) else { continue }
-            defer { try? handle.close() }
-            let end = (try? handle.seekToEnd()) ?? 0
-            try? handle.seek(toOffset: end > UInt64(logTailBytes) ? end - UInt64(logTailBytes) : 0)
-            let data = (try? handle.readToEnd()) ?? Data()
-            out += "\n## \(log.lastPathComponent) (last \(ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file)))\n"
+        guard logTailBytes > 0 else { return sanitize(out, home: home) }
+        let directory = open(paths.logs.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard directory >= 0 else { return sanitize(out, home: home) }
+        defer { close(directory) }
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: paths.logs.path)) ?? []
+        for name in names.sorted() where name.hasSuffix(".log") {
+            guard let data = tail(name, in: directory, limit: logTailBytes) else { continue }
+            out += "\n## \(name) (last \(ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file)))\n"
             out += String(decoding: data, as: UTF8.self)
         }
         return sanitize(out, home: home)
+    }
+
+    /// A log name is not evidence of ownership. Read only a bounded snapshot from a
+    /// regular, unshared file in the opened Logs directory. A partial first line may
+    /// have lost the field name that tells the redactor what the remaining bytes mean.
+    private static func tail(_ name: String, in directory: Int32, limit: Int) -> Data? {
+        let fd = openat(directory, name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+        guard fd >= 0 else { return nil }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        defer { try? handle.close() }
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1, info.st_size > 0 else { return nil }
+        let offset = max(0, info.st_size - Int64(limit))
+        // Read one byte before the cut to distinguish an intact first line from a suffix.
+        let start = max(0, offset - 1)
+        let count = Int(info.st_size - start)
+        do {
+            try handle.seek(toOffset: UInt64(start))
+            guard var data = try handle.read(upToCount: count), data.count == count else { return nil }
+            if offset > 0 {
+                guard let end = data.firstIndex(of: 10) else { return nil }
+                data.removeSubrange(...end)
+            }
+            return data
+        } catch {
+            return nil
+        }
     }
 
     /// Credentials removed (Redactor), and the user's home folder shown as ~.

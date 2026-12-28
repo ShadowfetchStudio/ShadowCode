@@ -147,6 +147,76 @@ import Testing
         #expect(FileManager.default.fileExists(atPath: project.appendingPathComponent("main.py").path))
     }
 
+    // CX04: the confirmation counts each state separately. Undo restores the history, never the queue.
+    @Test(arguments: [(0, 2), (2, 0), (1, 2)])
+    func undoKeepsUnsentTasksCancelled(queued: Int, paused: Int) async throws {
+        let (c, w, agent, _) = try await make()
+        let room = try await c.createRoom(workspaceID: w.id, title: "Held", agentIDs: [agent.id])
+        try await c.saveDraft(Draft(roomID: room.id, body: "unsent"))
+        var ids: Set<String> = []
+        for index in 0..<(queued + paused) {
+            let task = TaskRecord(workspaceID: w.id, roomID: room.id, ownerAgentID: agent.id,
+                                  correlationID: "turn-\(index)", objective: "wait", state: index < queued ? .queued : .paused)
+            try await c.store.createTask(task, message: nil)
+            ids.insert(task.id)
+        }
+        let contents = try await c.roomContents(room.id)
+        #expect(contents == RoomContents(messages: 0, tasks: ids.count, activeTasks: 0, queuedTasks: queued, pausedTasks: paused))
+        try await c.deleteRoom(room.id)
+        #expect(try await c.store.openTasks(roomID: room.id).isEmpty)
+        try #require(try await c.undoDeleteRoom(room.id))
+        #expect(try await c.draft(roomID: room.id)?.body == "unsent")
+        let restored = try await c.tasks(roomID: room.id)
+        #expect(Set(restored.map(\.id)) == ids)
+        #expect(restored.allSatisfy { $0.state == .cancelled && $0.dispatchedAt == nil })
+        #expect(try await c.store.openTasks(roomID: room.id).isEmpty)
+        await c.shutdown()
+    }
+
+    // CX03: one launch purges all pending deletions, even those younger than the live Undo window.
+    @Test func restartingEndsRoomUndoButPreservesOtherDraftsAndFiles() async throws {
+        let (c, w, _, project) = try await make()
+        let kept = try await c.createRoom(workspaceID: w.id, title: "Keep", agentIDs: [])
+        try await c.saveDraft(Draft(roomID: kept.id, body: "keep this"))
+        let ages = [0, 5, 29, 30, 31]
+        var deleted: [String] = []
+        for age in ages {
+            let room = try await c.createRoom(workspaceID: w.id, title: "Remove \(age)", agentIDs: [])
+            try await c.saveDraft(Draft(roomID: room.id, body: room.title))
+            try await c.store.insert(Message(workspaceID: w.id, roomID: room.id, sender: .user,
+                                             recipient: .room(room.id), correlationID: room.id, body: "history"))
+            try await c.deleteRoom(room.id)
+            deleted.append(room.id)
+        }
+        await c.shutdown()
+        // Set persisted ages on the closed fixture instead of sleeping through real deadlines.
+        do {
+            let db = try SQLiteConnection(path: c.paths.database.path)
+            let now = Date.now
+            for (id, age) in zip(deleted, ages) {
+                let changed = try db.run("UPDATE rooms SET deleted_at = ? WHERE id = ? AND deleted_at IS NOT NULL",
+                                         [now.addingTimeInterval(-Double(age)), id])
+                try #require(changed == 1)
+            }
+        }
+        let next = try Coordinator(paths: c.paths, secrets: MemorySecretStore(), home: c.home, llamaServer: nil, adapters: [:])
+        for id in deleted {
+            #expect(try await next.store.draft(roomID: id) != nil)
+            #expect(try await next.store.messages(roomID: id).count == 1)
+        }
+        let report = try await next.bootstrap { _ in }
+        #expect(!report.uncleanExit)
+        for id in deleted {
+            #expect(try await !next.undoDeleteRoom(id))
+            #expect(try await next.store.draft(roomID: id) == nil)
+            #expect(try await next.store.messages(roomID: id).isEmpty)
+        }
+        #expect(try await next.rooms().map(\.id) == [kept.id])
+        #expect(try await next.draft(roomID: kept.id)?.body == "keep this")
+        #expect(try Data(contentsOf: project.appendingPathComponent("main.py")) == Data("print(1)\n".utf8))
+        await next.shutdown()
+    }
+
     @Test func aRejectedLongMessageKeepsItsUnsentDraft() async throws {
         let (c, w, agent, _) = try await make()
         let room = try await c.createRoom(workspaceID: w.id, title: "Draft", agentIDs: [agent.id])

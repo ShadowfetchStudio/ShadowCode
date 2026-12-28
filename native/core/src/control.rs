@@ -91,6 +91,15 @@ impl Endpoint {
     }
     #[cfg(unix)]
     fn socket(profile: &str) -> Result<PathBuf> {
+        // Compile the same root into the test clients and their debug desktop child.
+        // An invalid configured root must never fall through to the user's sockets.
+        #[cfg(debug_assertions)]
+        if let Some(directory) = Self::test_directory(
+            option_env!("SHADOWCODE_TEST_CONTROL_ROOT"),
+            std::env::var_os("SHADOWCODE_TEST_CONTROL_ROOT").as_deref(),
+        )? {
+            return Self::socket_in(directory, profile);
+        }
         // Derive this from UID, not each shell's environment: cron and desktop
         // sessions with different runtime/TMPDIR variables must find one engine.
         let runtime = PathBuf::from(format!("/run/user/{}", uid()));
@@ -100,6 +109,42 @@ impl Endpoint {
             PathBuf::from(format!("/tmp/shadowcode-{}", uid()))
         };
         private_directory(&directory, true)?;
+        Self::socket_in(&directory, profile)
+    }
+    #[cfg(all(unix, debug_assertions))]
+    fn test_directory<'a>(
+        compiled: Option<&'a str>,
+        requested: Option<&std::ffi::OsStr>,
+    ) -> Result<Option<&'a Path>> {
+        if let Some(requested) = requested {
+            ensure!(
+                compiled.map(std::ffi::OsStr::new) == Some(requested),
+                "Test control root differs from this build"
+            );
+        }
+        let Some(directory) = compiled.map(Path::new) else {
+            return Ok(None);
+        };
+        Self::check_test_directory(directory).context("Invalid SHADOWCODE_TEST_CONTROL_ROOT")?;
+        Ok(Some(directory))
+    }
+    #[cfg(all(unix, debug_assertions))]
+    fn check_test_directory(directory: &Path) -> Result<()> {
+        ensure!(directory.is_absolute(), "Expected an absolute directory");
+        private_directory(directory, false)?;
+        // Compare the spelling too. Path equality normalizes dots and separators.
+        ensure!(
+            directory.canonical()?.as_os_str() == directory.as_os_str(),
+            "Expected a canonical directory"
+        );
+        ensure!(
+            directory.symlink_metadata()?.mode() & 0o700 == 0o700,
+            "Test control directory requires owner read, write and search access"
+        );
+        Ok(())
+    }
+    #[cfg(unix)]
+    fn socket_in(directory: &Path, profile: &str) -> Result<PathBuf> {
         let path = directory.join(format!("{}.sock", &profile[..32]));
         ensure!(
             path.as_os_str().as_encoded_bytes().len() < 104,
@@ -628,6 +673,55 @@ async fn send_bytes(stream: &mut (impl tokio::io::AsyncWrite + Unpin), bytes: &[
 mod tests {
     use super::*;
     use std::os::unix::net::UnixListener as StdListener;
+
+    #[cfg(debug_assertions)]
+    #[test]
+    fn a_test_root_mismatch_never_falls_back_to_user_sockets() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonical().unwrap();
+        fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).unwrap();
+        let requested = Some(root.as_os_str());
+        let compiled = Some(root.to_str().unwrap());
+        assert!(Endpoint::test_directory(None, None).unwrap().is_none());
+        assert!(Endpoint::test_directory(None, requested).is_err());
+        assert!(Endpoint::test_directory(Some("different"), requested).is_err());
+        for runtime in [None, requested] {
+            let actual = Endpoint::test_directory(compiled, runtime).unwrap();
+            assert_eq!(actual, Some(root.as_path()));
+        }
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    fn test_control_root_requires_an_existing_private_canonical_directory() {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path().canonical().unwrap();
+        let root = base.join("root");
+        assert!(Endpoint::check_test_directory(Path::new("relative")).is_err());
+        assert!(Endpoint::check_test_directory(&root).is_err());
+        assert!(!root.exists());
+        fs::create_dir(&root).unwrap();
+        for mode in [0o755, 0o500] {
+            fs::set_permissions(&root, fs::Permissions::from_mode(mode)).unwrap();
+            assert!(Endpoint::check_test_directory(&root).is_err());
+        }
+        fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).unwrap();
+        Endpoint::check_test_directory(&root).unwrap();
+        assert!(Endpoint::check_test_directory(&root.join(".")).is_err());
+        let alias = base.join("alias");
+        std::os::unix::fs::symlink(&base, &alias).unwrap();
+        assert!(Endpoint::check_test_directory(&alias).is_err());
+        assert!(Endpoint::check_test_directory(&alias.join("root")).is_err());
+    }
+
+    #[test]
+    fn socket_length_reserves_the_terminator_and_counts_bytes() {
+        let profile = "a".repeat(64);
+        let fits = format!("/{}", "a".repeat(64));
+        let over = format!("/{}é", "a".repeat(63));
+        assert!(Endpoint::socket_in(Path::new(&fits), &profile).is_ok());
+        assert!(Endpoint::socket_in(Path::new(&over), &profile).is_err());
+    }
 
     #[test]
     fn stale_sockets_are_swept_without_touching_live_ones() {

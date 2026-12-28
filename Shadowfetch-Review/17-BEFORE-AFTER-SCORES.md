@@ -1,3 +1,62 @@
+# Before and after the correction checks
+
+Build 1299 retains the individual scores below. The weighted calculation is 72.95 and the separate chair assessment is 67. The “Current” column is the last independent assessment. Every post-correction score for 1300 is **pending**. The [new test evidence](16-REGRESSION-REPORT.md) measures outcomes separately. Improvements in individual fixtures confer no score increase until reviewed on the matching candidate.
+
+---
+
+# Enterprise v1 · 1299 initial scores
+
+| Domain | Reviewer | Weight | Initial | Current | Recheck |
+| --- | --- | ---: | ---: | ---: | --- |
+| CTO | Victoria Sterling | 10% | 70 | 70 | Pending |
+| Principal Engineer | Alexander Hayes | 15% | 79 | 79 | Pending |
+| CISO | Evelyn Morgan | 15% | 75 | 75 | Pending |
+| QA | Rebecca Lawson | 15% | 62 | 62 | Pending |
+| UX/UI | Isabella Laurent | 10% | 77 | 77 | Pending |
+| Performance | Marcus Chen | 10% | 76 | 76 | Pending |
+| Reliability | Nathan Brooks | 10% | 77 | 77 | Pending |
+| Accessibility | Amelia Foster | 5% | 71 | 71 | Pending |
+| Product | Charlotte Bennett | 5% | 70 | 70 | Pending |
+| Support | Sophia Mitchell | 5% | 70 | 70 | Pending |
+| Chair | Catherine Blackwood | Separate | 67 | 67 | Pending |
+
+Weighted initial and current **72.95/100**. The chair scored **67/100** separately. The ten products of weights and domain scores sum to 7,295 percentage points. No verified after-score is available. All eleven reviewers withheld acceptance. Coverage is in [the matrix](14-TEST-MATRIX.md). Earlier results below concern different builds. No change in product quality can be inferred solely by comparing the different reviews.
+
+---
+
+# ShadowCode · 25 December 2026 · independent judgments
+
+| Domain | Reviewer | Weight | Initial | Recheck | Change |
+|---|---|---:|---:|---:|---:|
+| [CTO](02-CTO-REVIEW.md) | Victoria Sterling | 10% | 82 | 91 | +9 |
+| [Engineering](03-PRINCIPAL-ENGINEER-REVIEW.md) | Alexander Hayes | 15% | 78 | 92 | +14 |
+| [CISO](04-CISO-REVIEW.md) | Evelyn Morgan | 15% | 65 | 84 | +19 |
+| [QA](05-QA-REVIEW.md) | Rebecca Lawson | 15% | 73 | 84 | +11 |
+| [UX](06-UX-UI-REVIEW.md) | Isabella Laurent | 10% | 84 | 93 | +9 |
+| [Performance](07-PERFORMANCE-REVIEW.md) | Marcus Chen | 10% | 68 | 79 | +11 |
+| [Reliability](08-RELIABILITY-REVIEW.md) | Nathan Brooks | 10% | 60 | 91 | +31 |
+| [Accessibility](09-ACCESSIBILITY-REVIEW.md) | Amelia Foster | 5% | 81 | 90 | +9 |
+| [Product](10-PRODUCT-REVIEW.md) | Charlotte Bennett | 5% | 88 | 93 | +5 |
+| [Support](11-CUSTOMER-SUPPORT-REVIEW.md) | Sophia Mitchell | 5% | 80 | 92 | +12 |
+| [Chair](12-CHIEF-ADVERSARIAL-REVIEW.md) | Catherine Blackwood | Separate | 54 | 81 | +27 |
+| **Weighted score** | Ten domains | 100% | **74.25** | **88.15** | **+13.90** |
+
+All ten domain scores must reach 95, the weighted score and chair must each reach 97, and every mandatory safety and test gate must pass. The current domain minimum is 79. All ten scores are below 95. The weighted score misses by 8.85. The chair has independent veto power. No averaging or historical release can waive outstanding checks.
+
+Each linked report explains the evidence, lost points and changes. No averaging with the chair, older rounds, [Product Excellence](../.ai-learning/BOARD_2026-12-25.md) or Crucible.
+
+| Check | Baseline | Candidate |
+|---|---|---|
+| Source | `2b883589` | `88d1f88a` |
+| Weighted | 74.25 | 88.15 |
+| Chair | 54 | 81 |
+| Primary Mac tests | 973 listed, 936 passed, 37 skipped, 0 failed | 985 listed, 948 passed, 37 skipped, 0 failed |
+| Shipped control style | See prior hosted run | 275 listed, 269 passed, 6 skipped, 0 failed |
+
+---
+
+## Earlier board record
+
 # Scores before and after · ShadowCode for Mac
 
 Updated on 24 December 2026, for `7ad464d2`.

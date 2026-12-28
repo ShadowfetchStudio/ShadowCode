@@ -1290,6 +1290,10 @@ mod tests {
         if let Some((built, scope)) = built {
             let started = Instant::now();
             let mut copy = std::process::Command::new("cp");
+            // Apple cp uses -c for copy-on-write clones. GNU cp has its own flag.
+            #[cfg(target_os = "macos")]
+            copy.args(["-a", "-c"]);
+            #[cfg(not(target_os = "macos"))]
             copy.args(["-a", "--reflink=auto"]);
             let names: &[&str] = if scope == "full" {
                 &[

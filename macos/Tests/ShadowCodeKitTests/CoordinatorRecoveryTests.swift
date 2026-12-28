@@ -63,6 +63,43 @@ import Testing
         }
     }
 
+    @Test(arguments: [true, false])
+    func failedQuitOffersRetryAndNeverResends(retry: Bool) async throws {
+        let adapter = ScriptedAdapter { session, _ in
+            await session.say("First")
+            await session.say(" and last")
+            try await session.edit("a.txt", to: "never")
+        }
+        let room = try await ScriptedRoom([adapter], locksLibrary: true)
+        let task = try await room.send("Work")
+        _ = try #require(try await room.coordinator.card(for: task.id))
+        let store = room.coordinator.store
+        let session = try #require(await adapter.agent.sessions.first)
+        try await store.setWritesFail(true)
+        let attempts = Counter()
+        await room.coordinator.shutdown {
+            #expect(await session.closed)
+            let attempt = await attempts.next()
+            guard retry, attempt == 1 else { return false }
+            do { try await store.setWritesFail(false) } catch { return false }
+            return true
+        }
+        #expect(await attempts.value == 1)
+        #expect(try await store.setting(Coordinator.runningKey) == (retry ? "0" : "1"))
+        let next = try await room.relaunched()
+        #expect(try await next.store.task(task.id)?.state == .failed)
+        #expect(try await next.approvals(pendingOnly: true).isEmpty)
+        #expect(await adapter.agent.prompts.count == 1)
+        let replies = try await next.store.allMessages(roomID: room.room.id).filter {
+            $0.taskID == task.id && $0.sender == .agent(room.agents[0].id)
+        }
+        #expect(replies.count == 1)
+        #expect(replies.first?.complete == true)
+        if retry { #expect(replies.first?.body == "First and last") }
+        #expect(room.text("a.txt") == nil)
+        await next.shutdown()
+    }
+
     @Test func aQuitBetweenApprovalAndActionAsksAgain() async throws {
         let adapter = Self.adapter(
             first: { session, _ in

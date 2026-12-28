@@ -1,5 +1,20 @@
 # Known issues
 
+## 3.0.2 Mac · 1306 recovery copy
+
+The signed recovery copy predates fixes for a renamed file adding a recipient on edit and for edits during draft restoration. On 1306, send a new message for a changed attachment and wait for saved text to appear before typing. Keep 1249 as the public download during [1307 qualification](../Shadowfetch-Review/24-EVOLUTION-V2.md). Personal libraries and external project folders require separate backups.
+
+## [Build 1301 · Evolution](../Shadowfetch-Review/22-EVOLUTION.md)
+
+Package qualification and full workflow evidence are still outstanding. Review the original and repeated failures separately.
+
+
+## 27 December 2026 · Build 1300 review
+
+The [current register](../Shadowfetch-Review/13-DEFECT-REGISTER.md) has 53 open entries, including verification gaps. Treat this as an unreleased candidate. The earlier full run stopped at Core. A later run exposed a nested draft transaction regression. A scoped savepoint now passes both exercised cases, with clean release replay outstanding. Test transient and saved credentials separately and retain an interrupted setup fixture. Mixed-text links, focus and physical screen-reader operation still need verification. Keep the 616.79 kB portable entry warning visible. The signed production release remains separate.
+
+[25 December 2026 · Adversarial board](BOARD_2026-12-25.md) · A long room still misses the 50 ms return target. The historical early test exit remains unexplained. No candidate GitHub jobs, full legacy cross-platform suite, real provider matrix, physical Assistive Technology pass, clean upgrade or production distribution trial. Preserve SC-142 closure. See [record 19](../Shadowfetch-Review/19-REMAINING-IMPROVEMENTS.md).
+
 [R28](CRUCIBLE_R28.md) · Nine of 4,000 long-room sends exceeded 50 ms. Eight of those waited on the return to the UI, the same count as R27, so that stall is still open. A late tool event no longer crosses into another turn. Previously started actions may still finish.
 
 [Crucible R23](CRUCIBLE_2026-12-20_R23.md) · Four of 920 packaged sends exceeded 50 ms after compilation. The slowest spent 64.79 ms returning to the UI. Verify the low-contrast dark sidebar in a live window.
@@ -528,3 +543,107 @@
     menu-bar Quit uses sheet-safe `model.quit()`; dark-mode offscreen snapshots fixed.
 
 [R27](CRUCIBLE_R27.md) · Three of 1,000 long-room sends exceeded 50 ms after compilation. Trace UI return latency and test turn replacement during actions.
+
+## 26 December 2026 UTC · Continuation through `194ddf2e`
+
+SC-048 and SC-138 remain open. The new synthetic cases showed that valid SQLite integrity results can accompany missed commits, that cleanup can remove late companion files and that a replacement model can be targeted after confirmation. Another room’s purge could shorten Undo by half a second. See [record 13](../Shadowfetch-Review/13-DEFECT-REGISTER.md) for the open IDs and [record 16](../Shadowfetch-Review/16-REGRESSION-REPORT.md) for the latest checks. Preserve the owner’s SC-142 closure.
+
+### 26 December 2026 · Local build 1278
+
+The repeated shutdown and stale writer cases now pass in focused checks. A pending agent startup still needs a shutdown control. On the shared Scratch disk, an idle checkpoint missed the five-second drain assertion with 1,146 pages outstanding. The isolated diagnostic passed without a source change. Keep the loaded result open for investigation. SC-048 and SC-138 remain open. The retry prompt needs an interactive check. Production remains paused.
+
+### Local build 1279 · 26 December 2026
+
+The new shutdown controls pass on synthetic agents. They do not establish provider behavior. Review the independent findings about cross-room cleanup, cancellation while posting a remote check, and dismissed setup tasks. A pinned snapshot across a new writer opening still needs a dedicated check. The historical large-room threshold and unexplained exit remain open. Workflow, performance, accessibility and formal scores remain pending.
+
+### Local build 1280 · 26 December 2026
+
+Cancellation tests use injected transports and scripted agents. They establish no ability to recall an accepted request. A cancellation after local admission can still use one rate-limit slot. Visible wizard dismissal and spoken feedback need an operator session. Reopening while an old reader remains pinned passed the synthetic test. Workflow, performance, visual and accessibility scores remain pending. No certification evidence transfers across the source change.
+
+### Local build 1281 · Parallel suite
+
+The obsolete permission test barrier caused a circular wait. This is a separate incident from the unknown SC-138 exit caller. The focused test passed in 0.703 seconds after correction. The test adapter deliberately ignores cancellation while paused. A third-party adapter that never returns can still stall a drain and needs bounded shutdown testing.
+
+### Mac build 1282 · 26 December 2026
+
+An agent that does not cooperate with cancellation can still delay shutdown. The process tests exercise a silent local ACP handshake and a stalled version probe. Neither establishes a general bound for every adapter. The two approval methods now require six distinct routes each. The guard expects the English Swift Testing labels. It does not recover the original exit caller. No new score or clean qualification is claimed.
+
+### Mac build 1283 · 26 December 2026
+
+Changing membership or access can race an agent startup. The new checks reject observed changes before startup and before the prompt. A helper already starting can still finish opening. Tests simulate a program replacement in the store and verify that its status survives old results. These checks compare saved paths and model IDs. They do not detect a binary replaced at the same path or order two failed checks of the same target. SC-048 and the original cause of SC-138 remain open.
+
+### Mac build 1284 · 26 December 2026
+
+SC-048 remains open. Two of 1,380 traced immediate sends exceeded 50 ms after reducing menu invalidations. Cold first presentation of a long transcript and writes after WAL maintenance both need attention. Keep ordering, delivery, the original timer and SQLite durability unchanged. SC-138 also remains open. Releasing each synthetic click handler fixed a measured leak. The earlier zero-status exits without a summary still lack a demonstrated caller. An interrupted supervisor does not count as a test outcome.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1285
+
+SC-138 remains open. Native button activation reproduced two status-zero main-thread exits in a new offscreen scenario. The SwiftUI control completed, but no trace identifies the caller in final24 or final28. SC-048 still needs three complete, cold 2,300-send trials without a single result above 50 ms on a frozen candidate. SC26-73 tracks the returning-user relaunch delay. See the new follow-up cases in the session handoff. Dedicated physical assistive testing, hosted verification and independent certification are pending.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1286
+
+SC-048, SC-138 and SC26-73 remain open. The programmatic assistive checks inspect exposed labels, synthetic focus and the announcement queue. They do not test a physical screen reader, two SwiftUI controls using one hosting responder, or every combination of keyboard navigation and appearance. A busy announcement batch retains the most recent direct result. Older items can still be summarized. A recovery read has the normal history limit for each room. An expired task outside both histories does not establish current progress.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1287
+
+SC26-73 remains open. In two instrumented returning workflows, the running marker took 414.4 of 419.5 ms and 179.4 of 184.6 ms. Neither the measured statement nor the much shorter journal-mode request isolates a kernel cause. Synthetic trials used small databases and cannot represent every library or crash. The temporary app timing markers were removed.
+
+Measurement on a physical accessibility setup, task delivery beyond the current synthetic cases, SC-048 worst-case send latency and historical SC-138 exit attribution still need evidence. See the regression report for scope.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1288
+
+The correction targets plan display during update loss. Recovery of a long room adds a query on its display connection. Large-library latency under concurrent updates needs observation. The history tests do not measure a user's time to notice the corrected plan or the contrast on every physical display.
+
+SC-048, SC-138 historical attribution, SC26-73 reopening performance, independent votes and the full campaign are still open. The latest immediate-send result is a traced diagnostic with failures above the limit.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1289
+
+SC-048 is open. In six large-room fills with extra view markers, omitting the unused panel eliminated hidden work but one send still took 51.620 ms. A separate editor experiment hit the existing whole-process timeout. An isolated copy of the interrupted store recovered correctly. The repeated experiment took up to 57.337 ms, and a separate trace stopped while a passive checkpoint was in progress. See SC26-84. Final acceptance requires three original untraced 2,300-send trials with no call over 50 ms, plus the other outstanding certification requirements.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1290
+
+Checkpoint intervals cut by the start or stop of a trace provide only observed overlap. The complete background runtime is unknown. The original interrupted editor experiment still has no valid complete trace. SC-048 and SC-138 require separate evidence. A test build with extra measurement support cannot establish readiness to ship.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1291
+
+SC-048. Six ordinary and six traced diagnostic fills with the separate task row each had zero sends over 50 ms. At 46.275 and 48.670 ms, the two maxima were close to the limit. The untraced comparison had less host load than the earlier trial. Final qualification remains open. The historical premature exit and the cause of the rejected editor timeout still lack definitive attribution.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1292
+
+The cross-platform tests still need execution against this exact revision. A positive memory reading alone establishes no memory ceiling. A sequence of restarts is distinct from a long-lived process test. The test-specific socket scope requires a controlled debug build and a private directory. A standard desktop build still uses the normal per-user transport. No Linux or Windows pass can be inferred from local Mac checks.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1293
+
+SC26-88 through SC26-93 remain open for candidate evidence. In the build 1292 serial sweep one concurrent settings test timed out. The first test group reported success even though the relay compiler failed and its test returned early. The supervisor stopped after 90 minutes. The resulting 404 unmatched identities include the unverified relay test. A separate SSD probe does not complete that sweep.
+
+Treat recovery as release-blocking until the data protection tests pass. Preserve the complete profile, before-restore backup and any .restore-pending folder together when recovery is incomplete. Check real restart behavior and both task control styles. SC-048, SC-138, cold launch and assistive usage still need independent evidence. No current score or hosted verification.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1294
+
+SC26-94 through SC26-99 need clean-build verification. The previously failing full suite saw a missing selected task and a 20.95 ms long-reply median. Render costs varied by test order. Confirm both styles, preserved file contents and all six dismissed alerts. Recheck direct quit, lost and connected setups, lookup failure and quitting while the gateway starts.
+
+Cold histories beyond the short-list bounds, assistive use with a physical keyboard and retained memory over a long session remain open. SC26-92 still blocks release. Check safety-copy completeness, restart after a failed rename or flush, journal recovery and a complete successful restore. Protect original data until recovery is verified.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1295
+
+SC26-100 now has tests for an unresponsive listener, timeout, cancellation, clean restart and a busy port. The bind that sends no update is simulated. Recheck the full program and any real network transition separately.
+
+SC26-92 remains open. Failure injection checks the default location on first use and retry. The matching command-line case, physical interruption and end-to-end recovery still require evidence. Preserve the original database and sidecars when startup reports incomplete recovery.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1296
+
+SC26-95 remains open until the full candidate tests pass. A small selection on build 1295 passed even though the complete app check failed. Repeat both timing limits after earlier tests, and check the entire accessible reply. The splitter still reads the full text on each update and allocates line strings. Windows-style line endings retain the original path. Separate system-version and long-session measurements remain pending.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1297
+
+SC26-101 is open for full regression. The old stalled download test expired during local connection setup and reported the fixed service error. The revised test passed locally and rejected early and late expiry. Linux execution and the complete candidate run remain pending.
+
+SC-048 remains open. Build 1296 met the original deadline in 6,900 sends, but delayed first writes after idle and a separate traced commit over two seconds need further investigation. Keep the actual first write and all deadlines.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1298
+
+SC26-102 remains open for frozen regression. In build 1297 the ownership test observed zero foreground requests when it expected one. The diagnostic reproduced the race by delaying the local server. Check both queued tasks and workflows after the change. The original failed pass is retained. Separate late sends, end-to-end recovery, hosted verification and independent review remain outstanding.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1299
+
+SC26-103 remains open. The first room stayed empty after switching back in the full customer-style app run on build 1298. An isolated comparison reproduced it on Scratch. Timing probes did not isolate which read was slow. Keep the original five-second check and require full app runs in both styles. Test external changes even when the message count stays constant. Large histories, latency, recovery, endurance and hosted evidence remain separate checks.

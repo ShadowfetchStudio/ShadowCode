@@ -18,6 +18,12 @@ private let removeFoldersAtExit: Void = {
     atexit { for folder in madeFolders.withLock({ $0 }) { try? FileManager.default.removeItem(at: folder) } }
 }()
 
+// A killed exit-test child cannot run its own atexit handlers.
+func registerTestFolder(_ url: URL) {
+    _ = removeFoldersAtExit
+    madeFolders.withLock { $0.append(url) }
+}
+
 // Foundation ignores TMPDIR here; honour it so test data can stay on a chosen volume.
 let kitTestScratch = ProcessInfo.processInfo.environment["TMPDIR"].map { URL(fileURLWithPath: $0, isDirectory: true) }
     ?? FileManager.default.temporaryDirectory
@@ -26,8 +32,7 @@ func temporaryDirectory(_ name: String = #function) -> URL {
     let safe = name.filter { $0.isLetter || $0.isNumber }
     let url = kitTestScratch.appendingPathComponent("sc-tests-\(safe)-\(UUID().uuidString.prefix(8))")
     try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-    _ = removeFoldersAtExit
-    madeFolders.withLock { $0.append(url) }
+    registerTestFolder(url)
     guard let real = realpath(url.path, nil) else { return url }
     defer { free(real) }
     return URL(fileURLWithPath: String(cString: real), isDirectory: true)
@@ -35,6 +40,7 @@ func temporaryDirectory(_ name: String = #function) -> URL {
 
 /// Test-only adapter that runs the scripted ACP agent fixture.
 struct FakeACPAdapter: AgentAdapter {
+    var program = Fixtures.fakeAgent
     let kind = AgentKind.hermes
     let role = ConnectionRole.agent
     let capabilities: AdapterCapabilities = [.streaming, .approvals, .cancellation, .plans, .usage]
@@ -46,7 +52,7 @@ struct FakeACPAdapter: AgentAdapter {
     }
     func check(_ config: ConnectionConfig) async -> HealthCheck { await ConnectionCheck.run(adapter: self, config: config) }
     func openSession(_ config: ConnectionConfig, workingDirectory: URL) async throws -> any AgentSession {
-        let spec = LaunchSpec(executable: Fixtures.fakeAgent, environment: LaunchSpec.baseEnvironment(home: NSHomeDirectory()),
+        let spec = LaunchSpec(executable: program, environment: LaunchSpec.baseEnvironment(home: NSHomeDirectory()),
                               workingDirectory: workingDirectory, grace: 1)
         return try await ACPSession.start(spec: spec, workingDirectory: workingDirectory, stderrLog: nil, knownSecrets: [])
     }

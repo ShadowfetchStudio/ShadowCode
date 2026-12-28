@@ -19,6 +19,58 @@ class WindowMeasurements(unittest.TestCase):
         "ROOM-PROBE slow_send=26 enter_ms=0.2 coordinator_ms=55 return_ms=1.8",
     ]
 
+    def test_all_durations_match_misses_and_workload(self):
+        rows = [
+            "ROOM-PROBE ready queued=3 approvals=1 enqueue_ms=140 settle_ms=20",
+            "ROOM-PROBE history=10000 p99_ms=50.000001 max_ms=50.000001 over50=1 tick_gap_ms=64",
+            "ROOM-PROBE slow_send=2 enter_ms=1 coordinator_ms=2.000001 return_ms=47",
+            "ROOM-PROBE durations_ns=50000000,50000001,1000000",
+            "ROOM-PROBE observed ordered=3 trace=0 stream=1 warm=0",
+            "ROOM-PROBE stream active=1 before=2 during_fill=3 ui_during_fill=0 delivered=10 cancelled=1",
+            "ROOM-PROBE observer_drops=0",
+        ]
+        def cycle(lines):
+            return probe["cycle_measurement"](lines, "kill", 3, 10000, stream=True)
+        actual = cycle(rows)
+        self.assertEqual((actual["over50"], actual["p50_ms"], actual["max_ms"], actual["stream_chunks"]), (1, 50, 50.000001, 3))
+        self.assertEqual((actual["stream_ui_updates"], actual["stream_delivered"]), (0, 10))
+        for old, new in (("50000000,", ""), ("50000000,", "50000001,"), ("50000001", "50500001"),
+                         ("ordered=3", "ordered=2"), ("warm=0", "warm=1"), ("cancelled=1", "cancelled=0"),
+                         ("before=2", "before=0"), ("stream=1", "stream=0"), ("send=2", "send=1"),
+                         ("delivered=10", "delivered=4"), ("ui_during_fill=0", "ui_during_fill=-1")):
+            with self.subTest(change=new), self.assertRaises(ValueError):
+                cycle([row.replace(old, new) for row in rows])
+        with self.assertRaises(ValueError):
+            cycle(rows + [rows[3]])
+        for changed in [rows[:-1], rows + [rows[-1]], rows[:-1] + ["ROOM-PROBE observer_drops=1"]]:
+            with self.subTest(observer_evidence=changed[-1]), self.assertRaises(ValueError):
+                cycle(changed)
+
+    def test_rejects_recorded_gaps_outside_the_window(self):
+        for history, ready, timing in (
+            (10000, "ROOM-PROBE ready queued=230 approvals=1 enqueue_ms=103 settle_ms=58",
+             "ROOM-PROBE history=10000 p99_ms=0.798625 max_ms=4.072375 over50=0 tick_gap_ms=215.151209"),
+            (0, "ROOM-PROBE ready queued=230 approvals=1 enqueue_ms=93 settle_ms=53",
+             "ROOM-PROBE history=0 p99_ms=0.562375 max_ms=0.899375 over50=0 tick_gap_ms=197.791583"),
+        ):
+            with self.subTest(history=history), self.assertRaisesRegex(ValueError, "Tick gap"):
+                probe["window_measurement"]([ready, timing], 230, history)
+
+    def test_tick_gap_uses_the_full_truncated_window(self):
+        def measure(ready, gap):
+            rows = [
+                f"ROOM-PROBE ready queued=1 approvals=1 enqueue_ms={ready} settle_ms=0",
+                f"ROOM-PROBE history=0 p99_ms=0.125 max_ms=0.125 over50=0 tick_gap_ms={gap}",
+            ]
+            return probe["window_measurement"](rows, 1, 0)
+
+        for ready, gap in ((0, "0.999999"), (93, "93"), (93, "93.999999")):
+            with self.subTest(ready=ready, gap=gap):
+                self.assertIn(f"tickGapMs={gap} ", measure(ready, gap))
+        for ready, gap in ((0, "1"), (93, "94"), (93, "94.000001")):
+            with self.subTest(ready=ready, gap=gap), self.assertRaisesRegex(ValueError, "Tick gap"):
+                measure(ready, gap)
+
     def test_checks_phases_and_positions(self):
         summary = probe["window_measurement"](self.rows, 230, 0)
         self.assertIn("over50ms=2 first25=1 enter=0 coordinator=1 return=1", summary)
@@ -59,18 +111,46 @@ class RoomRecoveryChecks(unittest.TestCase):
         self.db = sqlite3.connect(self.root / "data/shadowcode.sqlite")
         self.addCleanup(self.db.close)
         self.db.executescript("""
-            CREATE TABLE tasks(id INTEGER PRIMARY KEY, state TEXT, dispatched_at REAL, objective TEXT);
-            CREATE TABLE messages(sender TEXT, body TEXT, task_id INTEGER);
-            CREATE TABLE approvals(state TEXT);
+            CREATE TABLE tasks(id INTEGER PRIMARY KEY, state TEXT, dispatched_at REAL, objective TEXT, room_id INTEGER DEFAULT 1);
+            CREATE TABLE messages(sender TEXT, body TEXT, task_id INTEGER, room_id INTEGER DEFAULT 1);
+            CREATE TABLE approvals(state TEXT, task_id INTEGER, room_id INTEGER);
             CREATE TABLE settings(key TEXT, value TEXT);
             CREATE TABLE task_transitions(id INTEGER PRIMARY KEY, task_id INTEGER, to_state TEXT);
-            INSERT INTO approvals VALUES ('expired');
+            INSERT INTO approvals VALUES ('expired', 1, 1);
             INSERT INTO settings VALUES ('app.running', '0');
-            INSERT INTO tasks VALUES (1, 'failed', 10, 'EDIT note.txt'),
+            INSERT INTO tasks(id,state,dispatched_at,objective) VALUES (1, 'failed', 10, 'EDIT note.txt'),
                 (2, 'paused', NULL, 'Waiting 1'), (3, 'paused', NULL, 'Waiting 2');
-            INSERT INTO messages SELECT 'user', objective, id FROM tasks ORDER BY id;
+            INSERT INTO messages(sender,body,task_id) SELECT 'user', objective, id FROM tasks ORDER BY id;
             INSERT INTO task_transitions VALUES (1, 1, 'running');
         """)
+
+    def test_state_and_dispatch_are_bound_to_each_task(self):
+        self.db.executescript("""
+            UPDATE tasks SET state=CASE id WHEN 2 THEN 'failed' ELSE 'paused' END,
+                             dispatched_at=CASE id WHEN 2 THEN 10 END;
+        """)
+        with self.assertRaisesRegex(RuntimeError, "task state"):
+            check_store(self.root, "verify", 2)
+
+    def test_approval_belongs_to_only_the_edit(self):
+        for change in ("task_id=2", "room_id=2"):
+            with self.subTest(change=change), self.assertRaisesRegex(RuntimeError, "approval"):
+                self.db.executescript(f"UPDATE approvals SET task_id=1, room_id=1; UPDATE approvals SET {change};")
+                check_store(self.root, "verify", 2)
+
+    def test_queued_prompts_and_tasks_cannot_move_to_another_room(self):
+        for table in ("tasks", "messages"):
+            with self.subTest(table=table), self.assertRaisesRegex(RuntimeError, "room|transcript"):
+                self.db.executescript(f"UPDATE tasks SET room_id=1; UPDATE {table} SET room_id=2 WHERE rowid=3;")
+                check_store(self.root, "verify", 2)
+
+    def test_swapping_waiting_tasks_and_prompts_together_still_fails(self):
+        self.db.executescript("""
+            UPDATE tasks SET objective=CASE id WHEN 2 THEN 'Waiting 2' ELSE 'Waiting 1' END WHERE id>1;
+            UPDATE messages SET body=(SELECT objective FROM tasks WHERE id=task_id);
+        """)
+        with self.assertRaisesRegex(RuntimeError, "queue contents"):
+            check_store(self.root, "verify", 2)
 
     def test_saved_transcript_matches_task_ids_even_with_equal_counts(self):
         for change in ("body='Waiting 1'", "task_id=2", "sender='system'"):
@@ -84,8 +164,8 @@ class RoomRecoveryChecks(unittest.TestCase):
     def test_prior_history_must_be_preserved_in_order(self):
         self.db.executescript("""
             DELETE FROM messages;
-            INSERT INTO messages VALUES ('user', 'Earlier 0', NULL), ('user', 'Earlier 1', NULL);
-            INSERT INTO messages SELECT 'user', objective, id FROM tasks ORDER BY id;
+            INSERT INTO messages(sender,body,task_id) VALUES ('user', 'Earlier 0', NULL), ('user', 'Earlier 1', NULL);
+            INSERT INTO messages(sender,body,task_id) SELECT 'user', objective, id FROM tasks ORDER BY id;
         """)
         check_store(self.root, "quit", 2, history=2)
         self.db.executescript("UPDATE messages SET body='Earlier 0' WHERE rowid=2;")
@@ -97,8 +177,8 @@ class RoomRecoveryChecks(unittest.TestCase):
         self.assertEqual([(len(b), b[:9]) for b in bodies], [(1000, "Earlier 0"), (1000, "Earlier 1")])
         self.assertEqual(probe["launch_environment"](self.root, "quit", 2, 2, 1000)["SHADOWCODE_PROBE_LENGTH"], "1000")
         self.db.execute("DELETE FROM messages")
-        self.db.executemany("INSERT INTO messages VALUES ('user', ?, NULL)", [(b,) for b in bodies])
-        self.db.execute("INSERT INTO messages SELECT 'user', objective, id FROM tasks ORDER BY id")
+        self.db.executemany("INSERT INTO messages(sender,body,task_id) VALUES ('user', ?, NULL)", [(b,) for b in bodies])
+        self.db.execute("INSERT INTO messages(sender,body,task_id) SELECT 'user', objective, id FROM tasks ORDER BY id")
         self.db.commit()
         check_store(self.root, "quit", 2, history=2, length=1000)
         self.db.executescript("UPDATE messages SET body=substr(body, 1, 999) WHERE rowid=2;")
@@ -144,8 +224,8 @@ class RoomRecoveryChecks(unittest.TestCase):
             DELETE FROM messages;
             DELETE FROM tasks;
             INSERT INTO drafts VALUES ('Keep this draft 🌲');
-            INSERT INTO tasks VALUES (7, 'paused', NULL, 'One delivery 🦉');
-            INSERT INTO messages VALUES ('user', 'One delivery 🦉', 7);
+            INSERT INTO tasks(id,state,dispatched_at,objective) VALUES (7, 'paused', NULL, 'One delivery 🦉');
+            INSERT INTO messages(sender,body,task_id) VALUES ('user', 'One delivery 🦉', 7);
         """
         for mode in ("slow-send", "failed-send", "saving-quit"):
             self.db.executescript(fixture)
@@ -153,7 +233,7 @@ class RoomRecoveryChecks(unittest.TestCase):
             for change in (
                 "DELETE FROM drafts", "UPDATE drafts SET body='One delivery 🦉'",
                 "UPDATE messages SET task_id=8", "UPDATE messages SET sender='agent'",
-                "INSERT INTO tasks VALUES (8, 'paused', NULL, 'One delivery 🦉')",
+                "INSERT INTO tasks(id,state,dispatched_at,objective) VALUES (8, 'paused', NULL, 'One delivery 🦉')",
                 "UPDATE tasks SET dispatched_at=1", "INSERT INTO task_transitions VALUES (2, 7, 'running')",
                 "UPDATE settings SET value='1'",
             ):
@@ -201,6 +281,28 @@ class RoomRecoveryChecks(unittest.TestCase):
         self.db.executescript("UPDATE drafts SET room_id = 3 - room_id;")
         with self.assertRaisesRegex(RuntimeError, "simultaneous"):
             check_store(self.root, "pair-quit", 30)
+
+    def test_secondary_stream_is_cancelled_once_and_separate(self):
+        self.db.executescript("""
+            CREATE TABLE rooms(id INTEGER, title TEXT);
+            INSERT INTO rooms VALUES (1, 'Review'),(2,'Stream');
+            INSERT INTO tasks VALUES (0,'cancelled',1,'HANG',2);
+            INSERT INTO messages(rowid,sender,body,task_id,room_id) VALUES (0,'user','HANG',0,2);
+            INSERT INTO task_transitions VALUES (0,0,'running');
+        """)
+        check_store(self.root, "verify", 2, stream=True)
+        for change in ("room_id=1", "state='running'", "dispatched_at=NULL"):
+            with self.subTest(change=change), self.assertRaisesRegex(RuntimeError, "stream"):
+                self.db.execute(f"UPDATE tasks SET {change} WHERE id=0")
+                self.db.commit()
+                try:
+                    check_store(self.root, "verify", 2, stream=True)
+                finally:
+                    self.db.execute("UPDATE tasks SET room_id=2,state='cancelled',dispatched_at=1 WHERE id=0")
+                    self.db.commit()
+        self.db.executescript("INSERT INTO task_transitions VALUES (3,0,'running');")
+        with self.assertRaisesRegex(RuntimeError, "dispatch"):
+            check_store(self.root, "verify", 2, stream=True)
 
     def test_resume_exactly_once(self):
         self.db.executescript("""

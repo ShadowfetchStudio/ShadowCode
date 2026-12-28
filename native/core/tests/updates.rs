@@ -313,6 +313,25 @@ async fn daily_and_manual_update_checks_respect_settings_and_send_no_identifiers
         .unwrap();
     assert_eq!(about["name"], "ShadowCode");
     assert_eq!(about["version"], shadowcode_core::VERSION);
+    // Custom target names alone cannot prove a source installation.
+    let probe = |exe: &str| {
+        updates::detect_install(&updates::InstallProbe {
+            bundle: None,
+            appimage: None,
+            appdir: None,
+            exe: Some(exe.into()),
+        })
+    };
+    for profile in ["debug", "release"] {
+        assert_eq!(
+            probe(&format!("build/target/{profile}/deps/updates-test")),
+            updates::InstallKind::Source
+        );
+        assert_eq!(
+            probe(&format!("build/rust/{profile}/deps/updates-test")),
+            updates::InstallKind::Unknown
+        );
+    }
     // The test executable lives in target/debug/deps.
     assert_eq!(about["install"]["kind"], "source");
     assert_eq!(about["install"]["label"], "Built from source");

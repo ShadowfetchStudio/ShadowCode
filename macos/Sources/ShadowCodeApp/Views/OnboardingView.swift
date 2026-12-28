@@ -22,7 +22,7 @@ struct OnboardingView: View {
                         .task { if !onboarding.located { await onboarding.locate() } }
                 case .model: LocalModelStep(onboarding: onboarding)
                 case .connect: OnboardingConnectStep(onboarding: onboarding)
-                case .room: FirstRoomStep(onboarding: onboarding)
+                case .room: FirstRoomStep(onboarding: onboarding).disabled(onboarding.working)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -38,7 +38,7 @@ struct OnboardingView: View {
     private var downloading: Bool { app.downloads.values.contains(where: \.isUnderWay) }
 
     var visibleSteps: [OnboardingModel.Step] {
-        OnboardingModel.Step.allCases.filter { $0 != .model || onboarding.modelStepNeeded || onboarding.step == .model }
+        OnboardingModel.Step.allCases.filter { $0 != .model || onboarding.showsModelStep }
     }
 
     var header: some View {
@@ -47,7 +47,7 @@ struct OnboardingView: View {
             Spacer()
             let steps = visibleSteps
             if let index = steps.firstIndex(of: onboarding.step), onboarding.step != .welcome {
-                Text("Step \(index) of \(steps.count - 1)").font(.callout).foregroundStyle(.secondary)
+                Text("Step \(index) of \(steps.count - 1)").font(.callout).foregroundStyle(.hintInk)
             }
         }
         .padding(.horizontal, 24).padding(.vertical, 14)
@@ -75,16 +75,27 @@ struct OnboardingView: View {
                     .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
                     .disabled(!onboarding.canContinue)
             case .room:
-                if app.workspaces.isEmpty {
-                    Button("Choose Project Folder…") { FirstRoomStep.choose(onboarding) }
-                        .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
-                } else {
-                    Button("Open First Room") { Task { await onboarding.createRoom() } }
-                        .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(onboarding.working)
-                }
+                openRoom
             }
         }
         .padding(.horizontal, 24).padding(.vertical, 12)
+        .disabled(onboarding.working)
+    }
+
+    private var openRoom: some View {
+        let ids = onboarding.connectedAgentIDs
+        let needsFolder = app.workspaces.isEmpty
+        let missing = ids.count < onboarding.chosen.count
+        let without = ids.isEmpty ? "Open Empty Room" : "Open With Connected Agents Only"
+        let title = missing ? without + (needsFolder ? "…" : "")
+                            : (needsFolder ? "Choose Project Folder…" : "Open First Room")
+        return Button(title) {
+            let folder = needsFolder ? FirstRoomStep.choose() : nil
+            guard !needsFolder || folder != nil else { return }
+            Task { await onboarding.createRoom(folder: folder, confirmedAgentIDs: ids) }
+        }
+        .buttonStyle(.borderedProminent).keyboardShortcut(missing ? nil : .defaultAction)
+        .disabled(!onboarding.canContinue)
     }
 }
 
@@ -94,7 +105,7 @@ private struct WelcomeStep: View {
             Image(nsImage: NSApp.applicationIconImage ?? NSImage()).resizable().frame(width: 96, height: 96)
                 .accessibilityHidden(true)
             Text("Different agents. One workspace.").font(.largeTitle.weight(.semibold))
-            Text("ShadowCode puts your agents in one room on this Mac. They work in your project folder and ask before they edit your files.")
+            Text("ShadowCode puts your agents in one room on this Mac. Check each agent’s permissions before you share a task or allow changes.")
                 .font(.title3).foregroundStyle(.hintInk).multilineTextAlignment(.center).frame(maxWidth: 520)
         }
         .padding(32)
@@ -111,7 +122,8 @@ private struct ChooseAgentsStep: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                section("Your subscriptions", note: "Agents you already pay for. They use your own sign-in.", AgentDirectory.subscriptions)
+                section("Your subscriptions", note: "These agents use your own sign-in. If you choose Grok, setup checks your sign-in and asks before sending a test message.",
+                        AgentDirectory.subscriptions)
                 section("Open source", note: "Ranked by GitHub stars (\(AgentDirectory.starsCheckedOn)). They think with a model on this Mac.",
                         AgentDirectory.openSource)
                 if !onboarding.located { ProgressView("Looking for agents on this Mac…").controlSize(.small) }
@@ -128,6 +140,14 @@ private struct ChooseAgentsStep: View {
                 ForEach(entries) { entry in AgentTile(entry: entry, onboarding: onboarding) }
             }
         }
+    }
+}
+
+// PlainButtonStyle dims the entire disabled card, including the explanation.
+// Let the button carry its disabled state while leaving the status readable.
+private struct AgentTileStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.8 : 1)
     }
 }
 
@@ -168,8 +188,8 @@ struct AgentTile: View {
                 .strokeBorder(selected ? Color.accentColor : Color(nsColor: .separatorColor), lineWidth: selected ? 2 : 1))
             .contentShape(Rectangle())
         }
-        // Not disabled: logos stay at full strength; choosing a coming-soon agent does nothing.
-        .buttonStyle(.plain)
+        .buttonStyle(AgentTileStyle())
+        .disabled(!selectable)
         .help(help)
         // No `.accessibilityElement(children: .ignore)` here: on a Button it drops the press
         // action, so VoiceOver couldn't choose an agent (found by the AX driver).
@@ -229,7 +249,9 @@ private struct LocalModelStep: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            if let model = onboarding.recommendedModel {
+            if let installed = app.installedModels.first(where: { $0.id == app.selectedModelID }) ?? app.installedModels.first {
+                Label("\(installed.name) is installed. Continue to connect your agents.", systemImage: "checkmark.circle.fill")
+            } else if let model = onboarding.recommendedModel {
                 Text("A model on this Mac processes prompts for \(onboarding.chosen.filter { onboarding.needsLocalModel($0) }.map(\.name).formatted()). Tools and connected services can still use the network.")
                     .font(.title3).fixedSize(horizontal: false, vertical: true)
                 RecommendedModelCard(model: model)
@@ -260,7 +282,7 @@ private struct RecommendedModelCard: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(model.name).font(.headline)
                         Text("Recommended for this Mac (\(ByteCountFormatter.string(fromByteCount: app.modelLimits.physicalBytes, countStyle: .memory)) memory)")
-                            .font(.callout).foregroundStyle(.secondary)
+                            .font(.callout).foregroundStyle(.hintInk)
                     }
                     Spacer()
                     action
@@ -341,6 +363,8 @@ private struct ConnectRow: View {
     let entry: DirectoryEntry
     let onboarding: OnboardingModel
 
+    @State private var confirmTest = false
+
     var state: OnboardingModel.SetupState { onboarding.states[entry.id] ?? .waiting }
 
     var body: some View {
@@ -363,7 +387,7 @@ private struct ConnectRow: View {
     @ViewBuilder var status: some View {
         let note = onboarding.note(for: state)
         switch state {
-        case .waiting, .needsSetup: Text(note).foregroundStyle(.hintInk)
+        case .waiting, .needsSetup, .needsConfirmation: Text(note).foregroundStyle(.hintInk)
         case .checking: HStack(spacing: 6) { ProgressView().controlSize(.small); Text(note) }.foregroundStyle(.secondary)
         case .connected:
             Label { Text(note) } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
@@ -380,6 +404,14 @@ private struct ConnectRow: View {
 
     @ViewBuilder var action: some View {
         switch state {
+        case .needsConfirmation:
+            Button("Check Connection…") { confirmTest = true }
+                .confirmationDialog("Send a test message with your Grok account?", isPresented: $confirmTest, titleVisibility: .visible) {
+                    Button("Send Test Message") { onboarding.confirmAccountTest(entry) }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("ShadowCode sends one short message to xAI’s cloud. It may count toward your plan or be billed.")
+                }
         case .needsSignIn:
             VStack(alignment: .trailing) {
                 Button("Sign in to Grok") { onboarding.signIn(entry) }.buttonStyle(.borderedProminent)
@@ -388,7 +420,9 @@ private struct ConnectRow: View {
         case .needsSetup:
             Button("Set Up Grok Bot…") { onboarding.setUpGrokBot(entry) }.buttonStyle(.borderedProminent)
         case .needsModel:
-            if app.modelLimits.shortage == .limit { SettingsLink { Text("Open Settings…") } }
+            if !app.installedModels.isEmpty {
+                Button("Check Again") { onboarding.retry(entry) }
+            } else if app.modelLimits.shortage == .limit { SettingsLink { Text("Open Settings…") } }
         case .notInstalled:
             if let kind = entry.support.kind, let release = RuntimeInstall.release(for: kind) {
                 RuntimeInstallPanel(release: release, compact: true) { onboarding.retry(entry) }
@@ -413,9 +447,16 @@ struct FirstRoomStep: View {
         VStack(alignment: .leading, spacing: 16) {
             let connected = onboarding.connectedAgentIDs.compactMap { app.agent($0) }
             HStack(spacing: -6) { ForEach(connected) { AgentAvatar($0, size: 32) } }
-            Text(connected.isEmpty ? "Your first room starts empty. Add agents to it any time."
-                                   : "Your first room has \(connected.map(\.name).formatted()).")
-                .font(.title3)
+            if !onboarding.canContinue {
+                ProgressView("Checking connections before opening the room…").controlSize(.small)
+            } else {
+                Text(connected.isEmpty ? "Your first room starts empty. Add agents to it any time."
+                                       : "Your first room has \(connected.map(\.name).formatted()).")
+                    .font(.title3)
+                if let notice = connectionNotice {
+                    Text(notice).foregroundStyle(.hintInk).fixedSize(horizontal: false, vertical: true)
+                }
+            }
             if app.workspaces.isEmpty {
                 Text("Agents work in a project folder you choose.").foregroundStyle(.hintInk)
             } else {
@@ -440,14 +481,33 @@ struct FirstRoomStep: View {
         .padding(24)
     }
 
-    static func choose(_ onboarding: OnboardingModel) {
+    private var connectionNotice: String? {
+        let unconnected = onboarding.chosen.filter { onboarding.states[$0.id]?.isConnected != true }
+        guard !unconnected.isEmpty else { return nil }
+        let names = unconnected.map(\.name).formatted()
+        let failed = unconnected.filter { if case .failed = onboarding.states[$0.id] { true } else { false } }
+        let waiting = unconnected.filter { onboarding.states[$0.id] == .needsModel }
+        var advice: [String] = []
+        if !failed.isEmpty {
+            advice.append("The connection check failed for \(failed.map(\.name).formatted()). Go back to retry.")
+        }
+        if !waiting.isEmpty, app.downloads.values.contains(where: \.isUnderWay) {
+            advice.append("Wait here for \(waiting.map(\.name).formatted()) to connect after the download.")
+        }
+        if !advice.isEmpty {
+            advice.append("You can also open the room without \(names).")
+            return advice.joined(separator: " ")
+        }
+        return "Go back to review or retry connections, or open the room without \(names)."
+    }
+
+    static func choose() -> URL? {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
         panel.prompt = "Open Project"
         panel.message = "Choose the folder your agents will work in."
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        Task { await onboarding.createRoom(folder: url) }
+        return panel.runModal() == .OK ? panel.url : nil
     }
 }

@@ -15,6 +15,7 @@
 #define _GNU_SOURCE
 #include <arpa/inet.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <signal.h>
@@ -34,12 +35,43 @@ static int refuse(const char *what) {
     return REFUSED;
 }
 
+/* The relay is single-threaded. On Darwin the Unix refusal tests use
+ * fcntl before any fork. Never hand out a descriptor if that step fails. */
+#ifndef __linux__
+static int close_on_exec(int fd) {
+    if (fd < 0) return -1;
+    if (fcntl(fd, F_SETFD, FD_CLOEXEC) < 0) {
+        int saved = errno;
+        close(fd);
+        errno = saved;
+        return -1;
+    }
+    return fd;
+}
+#endif
+
+static int stream_socket(int family) {
+#ifdef __linux__
+    return socket(family, SOCK_STREAM | SOCK_CLOEXEC, 0);
+#else
+    return close_on_exec(socket(family, SOCK_STREAM, 0));
+#endif
+}
+
+static int accept_client(int listener) {
+#ifdef __linux__
+    return accept4(listener, NULL, NULL, SOCK_CLOEXEC);
+#else
+    return close_on_exec(accept(listener, NULL, NULL));
+#endif
+}
+
 static int connect_proxy(const char *path) {
     struct sockaddr_un address = {0};
     address.sun_family = AF_UNIX;
     if (strlen(path) >= sizeof address.sun_path) { errno = ENAMETOOLONG; return -1; }
     strcpy(address.sun_path, path);
-    int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    int fd = stream_socket(AF_UNIX);
     if (fd < 0) return -1;
     if (connect(fd, (struct sockaddr *)&address, sizeof address) < 0) {
         int saved = errno;
@@ -89,7 +121,7 @@ int main(int argc, char **argv) {
     }
     signal(SIGPIPE, SIG_IGN);
 
-    int listener = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    int listener = stream_socket(AF_INET);
     if (listener < 0) return refuse("socket");
     int yes = 1;
     setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof yes);
@@ -121,7 +153,7 @@ int main(int argc, char **argv) {
         }
         struct pollfd fds[] = {{listener, POLLIN, 0}};
         if (poll(fds, 1, 50) <= 0) continue;
-        int client = accept4(listener, NULL, NULL, SOCK_CLOEXEC);
+        int client = accept_client(listener);
         if (client < 0) continue;
         pid_t worker = fork();
         if (worker == 0) {

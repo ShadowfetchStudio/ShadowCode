@@ -100,12 +100,57 @@ import Testing
         await model.shutdown()
     }
 
+    @Test func permissionsExplainWhichActionsShadowCodeCanControl() async throws {
+        let model = try await makeModel()
+        var routine = agent(.grokBot, commands: nil)
+        routine.autonomy = .readOnly
+        let profile = await ScreenText.of(AgentProfileSheet(agent: routine), model: model)
+        #expect(profile.contains("Read only cannot limit what Grok Bot does in its own app"))
+        #expect(!profile.contains("Every request to change something is denied"))
+        let settings = await ScreenText.of(PermissionSettings(), model: model)
+        let warning = "Commands and external tools can change files elsewhere"
+        #expect(settings.contains(warning))
+        for allow in [false, true] {
+            let step = AgentPermissionChoices(kind: .hermes, autonomy: .constant(.supervised), allowCommands: .constant(allow))
+            #expect(await ScreenText.of(step, model: model).contains(warning))
+        }
+        model.openProject(model.coordinator.home.appendingPathComponent("project"))
+        try #require(await eventually { model.currentRoom != nil })
+        let inspector = PermissionsSection(room: try #require(model.currentRoom))
+        #expect(await ScreenText.of(inspector, model: model).contains(warning))
+        await model.shutdown()
+    }
+
     @Test func theCommandDefaultSaysItAppliesToAllAgents() async throws {
         let model = try await makeModel()
         let text = await ScreenText.of(PermissionSettings(), model: model)
         #expect(text.contains("\nCommands\n"), "the section is named for what it does, not for one agent")
         #expect(text.contains("the default for all agents"))
         #expect(text.contains("Leave this off unless you need it."))
+        await model.shutdown()
+    }
+
+    @Test func compactSetupKeepsBothFooterActionsInView() async throws {
+        let model = try await makeModel()
+        do {
+            let setup = try #require(model.onboarding)
+            await setup.locate()
+            for dark in [false, true] {
+                let size = CGSize(width: 760, height: 560)
+                model.windowHeight = size.height
+                let hosted = HostedView(OnboardingView(onboarding: setup), model: model, size: size, dark: dark)
+                defer { hosted.close() }
+                await hosted.settle()
+                try SnapshotTests.verifySetupFooter(in: hosted.hosting, window: hosted.window, height: model.sheetHeight(680))
+                setup.next()
+                await hosted.settle()
+                try SnapshotTests.verifySetupFooter(in: hosted.hosting, window: hosted.window, height: model.sheetHeight(680))
+                setup.back()
+            }
+        } catch {
+            await model.shutdown()
+            throw error
+        }
         await model.shutdown()
     }
 
@@ -332,7 +377,7 @@ import Testing
     func connected(_ kind: AgentKind, _ program: URL, _ model: AppModel) async throws -> AgentRecord {
         let passed = HealthCheck(outcome: .passed, summary: "It replied.", steps: [], reply: "ok", duration: .zero)
         let agent = try await model.coordinator.connect(kind: kind, name: kind.displayName, executable: program, modelID: nil,
-                                                        agentID: "agent-\(kind.rawValue)", check: passed)
+                                                        agentID: newID(), check: passed)
         await model.reloadAll()
         return agent
     }
@@ -491,6 +536,7 @@ import Testing
         let model = try await makeModel()
         for deleting in [false, true] {
             let pi = try await connected(.pi, OnboardingTests.fakeAgent, model)
+            #expect(model.agents.contains { $0.id == pi.id && !$0.isRemoved })
             let folder = model.coordinator.paths.agentProfile(pi.id)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try Data("history".utf8).write(to: folder.appendingPathComponent("session"))
@@ -506,6 +552,39 @@ import Testing
     }
 
     // MARK: Hand-offs
+
+    @Test func cancellingAddAgentIgnoresLateSuccessAndAllowsANewCheck() async {
+        let gate = Gate()
+        let passed = HealthCheck(outcome: .passed, summary: "Old", steps: [], reply: nil, duration: .zero)
+        let fresh = HealthCheck(outcome: .passed, summary: "New", steps: [], reply: nil, duration: .zero)
+        var entered = false
+        var published: [HealthCheck] = []
+        let first = AddAgentWizard.startCheck {
+            entered = true
+            await gate.wait() // Deliberately ignore cancellation and return a success.
+            return passed
+        } publish: { published.append($0) }
+        let started = await eventually { entered }
+        first.cancel()
+        let next = AddAgentWizard.startCheck { fresh } publish: { published.append($0) }
+        await next.value
+        await gate.release()
+        await first.value
+        #expect(started)
+        #expect(published == [fresh])
+    }
+
+    @Test func cancellingAddAgentBeforeDispatchDoesNotStartAReply() async {
+        var started = false
+        let check = AddAgentWizard.startCheck {
+            started = true
+            return HealthCheck(outcome: .passed, summary: "Unexpected", steps: [], reply: nil, duration: .zero)
+        } publish: { _ in Issue.record("Published a cancelled reply") }
+        // No suspension between scheduling the main-actor task and dismissing.
+        check.cancel()
+        await check.value
+        #expect(!started)
+    }
 
     /// SC-010: the result of a check is spoken; focus stays where it was.
     @Test func addAgentSpeaksTheResultOfItsCheck() async throws {
@@ -531,6 +610,9 @@ import Testing
         let text = await ScreenText.of(PrivacySettings(), model: model)
         #expect(text.contains("Help › Report a Problem"))
         #expect(text.contains("Reports are public"))
+        #expect(text.contains("private details the filters may have missed"))
+        #expect(text.contains("Saving does not send a report"))
+        #expect(!text.contains("never in files or logs"))
         await model.shutdown()
     }
 

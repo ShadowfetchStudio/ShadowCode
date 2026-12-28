@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// Changes the UI should reflect. The UI re-reads what it shows through the coordinator.
@@ -8,11 +9,16 @@ public enum CoordinatorEvent: Sendable, Equatable {
     case messagesChanged(roomID: String)
     case streaming(roomID: String, messageID: String, body: String)
     case tasksChanged(roomID: String)
+    /// A slow listener missed distinct room updates. Reconcile the visible
+    /// conversation, Quick Chat and global task list from current snapshots.
+    case roomSnapshotsChanged
     case approvalsChanged
     case plan(roomID: String, agentID: String, steps: [PlanStep])
     case toolCalls(roomID: String)
     case sessionsChanged
     case memoryChanged(workspaceID: String)
+    /// At least one project invalidation was displaced. Re-read the project on screen.
+    case memorySnapshotChanged
     case modelsChanged
     case modelStatus(ProviderStatus)
     case download(DownloadProgress)
@@ -69,7 +75,7 @@ public actor Coordinator {
     /// ShadowCode's own tools for agents (D31) and the tokens of the sessions that have them.
     private let actionToolbox: ActionToolbox
     private let actionBroker = ActionBroker()
-    private var subscribers: [UUID: AsyncStream<CoordinatorEvent>.Continuation] = [:]
+    private var subscribers: [UUID: CoordinatorUpdates] = [:]
     /// Sessions inherit permissions when launched. Compare their actual grant
     /// before reuse, including after an edit during an earlier turn.
     private struct CachedSession {
@@ -91,7 +97,28 @@ public actor Coordinator {
     // A session accepts one prompt at a time. The first item owns the session.
     // Subsequent items stay durably queued until that turn has fully unwound.
     private var turnsBySession: [String: TurnQueue] = [:]
+    private var starting = false
+    private var startupDrain: CheckedContinuation<Void, Never>?
+    var isDrainingStartup: Bool { startupDrain != nil }
     private var shuttingDown = false
+    private var sessionChanges = 0
+    private var profileUsers: [String: Int] = [:]
+    private var profileCleanup: [String: Task<Void, Never>] = [:]
+    private var deferredCleanup: [String: AgentKind] = [:]
+    private var deletingProfiles: Set<String> = []
+    private var connectingLocalAgents: Set<String> = []
+    private var routineWrites: Set<String> = []
+    private var cancelChecks: [UUID: @Sendable () -> Void] = [:]
+    private var sessionDrains: [CheckedContinuation<Void, Never>] = []
+    func waitingForProfileCleanup(_ id: String) -> Bool {
+        profileCleanup[id] != nil && profileUsers[id] != nil
+    }
+    var isDrainingSessions: Bool { !sessionDrains.isEmpty }
+    private var shutdownFinished = false
+    private var shutdownWaiters: [CheckedContinuation<Void, Never>] = []
+    // Streaming is displayed more often than it is written. Keep only the
+    // latest body for each live turn until its final save or the quit transaction.
+    private var liveReplies: [String: String] = [:]
     private var revisingRooms: Set<String> = []
     private var runs: [String: Task<Void, Never>] = [:]
     private var approvalWaiters: [String: CheckedContinuation<String?, Never>] = [:]
@@ -128,12 +155,13 @@ public actor Coordinator {
                 adapters: [AgentKind: any AgentAdapter]? = nil, actionToolbox: ActionToolbox = ActionToolbox(),
                 locksLibrary: Bool = false) throws {
         // Before anything in the library is read or written.
-        libraryLock = locksLibrary ? try LibraryLock.take(paths.root) : nil
+        libraryLock = locksLibrary ? try LibraryLock.forWriting(paths.root) : nil
         try paths.prepare()
         self.paths = paths
         self.home = home
         self.secrets = secrets
-        store = try Store(url: paths.database)
+        let lock = libraryLock
+        store = try Store(url: paths.database) { $0.libraryLock = lock }
         provider = LlamaServerProvider(binary: llamaServer, logDirectory: paths.logs)
         gateway = InferenceGateway(provider: provider, store: store, secrets: secrets, modelsDirectory: paths.models)
         bridge = ShadowBridge(store: store, secrets: secrets)
@@ -143,9 +171,24 @@ public actor Coordinator {
 
     // MARK: Lifecycle
 
+    public func needsBackupWarning() async throws -> Bool { try await store.needsBackupWarning() }
+
+    public func acknowledgeBackupWarning() async throws { try await store.acknowledgeBackupWarning() }
+
     /// Recovers interrupted work, then starts the gateway. Call once at launch.
     @discardableResult
     public func bootstrap() async throws -> Store.RecoveryReport {
+        try await bootstrap { _ = try await $0.start() }
+    }
+
+    func bootstrap(startGateway: @Sendable (InferenceGateway) async throws -> Void) async throws -> Store.RecoveryReport {
+        guard !shuttingDown, !starting else { throw ShadowError.cancelled }
+        starting = true
+        defer {
+            starting = false
+            startupDrain?.resume()
+            startupDrain = nil
+        }
         // A runtime set aside by an interrupted install comes back before an agent looks for it.
         let runtimes = paths.runtimes
         RuntimeInstall.restoreInterrupted(runtimes)
@@ -164,8 +207,11 @@ public actor Coordinator {
         await gateway.loadTokens(agentIDs: agents.map(\.id))
         for agent in agents { await gateway.setContextBudget(try await contextBudget(agentID: agent.id), for: agent.id) }
         await purgeDeletedRooms(everything: true)
-        try await gateway.start()
+        guard !shuttingDown else { throw ShadowError.cancelled }
+        try await startGateway(gateway)
+        guard !shuttingDown else { throw ShadowError.cancelled }
         let updates = await provider.statusUpdates()
+        guard !shuttingDown else { throw ShadowError.cancelled }
         observers.append(Task { [weak self] in
             for await status in updates { await self?.emit(.modelStatus(status)) }
         })
@@ -186,8 +232,10 @@ public actor Coordinator {
         await gateway.setToolApprovalHandler { agentID, body in
             await OpenClawGuardBroker.shared.decide(agentID: agentID, body: body)
         }
+        guard !shuttingDown else { throw ShadowError.cancelled }
         emit(.recovered(report))
         await bridge.start()
+        guard !shuttingDown else { throw ShadowError.cancelled }
         return report
     }
 
@@ -197,8 +245,22 @@ public actor Coordinator {
     /// Work in progress is recorded first: sent work as stopped (the agent may have acted, so
     /// it is never re-sent), unsent work as paused, so the next launch shows exactly what
     /// happened.
-    public func shutdown() async {
+    public func shutdown(retrySaving: @Sendable () async -> Bool = { false }) async {
+        if shuttingDown {
+            if !shutdownFinished { await withCheckedContinuation { shutdownWaiters.append($0) } }
+            return
+        }
         shuttingDown = true
+        for cancel in cancelChecks.values { cancel() }
+        // A pending listener bind can finish after a premature stop. Keep
+        // the library locked until startup can no longer publish services.
+        if starting { await gateway.cancelPendingStart() }
+        if starting { await withCheckedContinuation { startupDrain = $0 } }
+        defer {
+            shutdownFinished = true
+            for waiter in shutdownWaiters { waiter.resume() }
+            shutdownWaiters.removeAll()
+        }
         for gate in answerGates.values { gate.close() }
         for observer in observers { observer.cancel() }
         observers.removeAll()
@@ -211,7 +273,7 @@ public actor Coordinator {
         if !resolvingConflicts.isEmpty || !undoingConflicts.isEmpty {
             await withCheckedContinuation { editDrains.append($0) }
         }
-        let settled = try? await store.settleInterruptedWork(quitting: true)
+        var settled = await saveInterruptedWork()
         for waiter in approvalWaiters.values { waiter.resume(returning: nil) }
         approvalWaiters.removeAll()
         for task in runs.values { task.cancel() }
@@ -223,23 +285,76 @@ public actor Coordinator {
         downloader.invalidate()
         for entry in sessions.values { await entry.session.close() }
         sessions.removeAll()
+        // A gateway can still be launching for a session that is not cached.
+        // Stop those launches before waiting for openSession to return.
+        await OpenClawRuntime.shared.stopAll()
+        if sessionChanges > 0 {
+            await withCheckedContinuation { sessionDrains.append($0) }
+        }
         for agent in (try? await store.agents()) ?? [] {
             await adapter(agent.kind).cleanUp(profileDirectory: paths.agentProfile(agent.id))
         }
+        // An adapter can finish opening after the first sweep. An unsaved
+        // wizard profile is absent from the list of connected agents above.
         await OpenClawRuntime.shared.stopAll()
         await gateway.stop()
         await checkRetiredFiles(closing: true)
-        if settled != nil { try? await store.setSetting(Self.runningKey, "0") }
-        // The last write is done: another copy may open the library now.
+        // A person may leave the alert open indefinitely. Stop the agents
+        // and helpers before asking, while retaining the latest reply bodies.
+        while !settled {
+            guard await retrySaving() else { break }
+            settled = await saveInterruptedWork()
+        }
+        liveReplies.removeAll()
+        if settled { try? await store.setSetting(Self.runningKey, "0") }
+        // Release our own snapshots before asking SQLite for a clean close.
+        cachedDraftStore = nil
+        cachedSearchStore = nil
+        displayStore = store
+        // Cancelling a turn does not guarantee that its final save has finished.
+        // Retire the old writer before another copy inspects the database logs.
+        do {
+            try await store.retireWriter()
+        } catch {
+            log.error("Could not retire the library writer", error.localizedDescription)
+            return
+        }
         libraryLock = nil
     }
 
+    private func saveInterruptedWork() async -> Bool {
+        do {
+            _ = try await store.settleInterruptedWork(quitting: true, replies: liveReplies)
+            return true
+        } catch {
+            log.error("Could not save interrupted tasks", error.localizedDescription)
+            return false
+        }
+    }
+
+    #if SHADOWCODE_ROOM_PROBE
+    // UI notifications coalesce text over 33 ms, longer than some complete
+    // fills. Timestamp the actual fixture chunks before coalescing them.
+    private var probeStreamRoom: String?
+    private var probeChunks: [ContinuousClock.Instant] = []
+
+    package func observeProbeStream(in roomID: String) {
+        probeStreamRoom = roomID
+        probeChunks = []
+    }
+
+    package func probeStreamTimes() -> [ContinuousClock.Instant] { probeChunks }
+    #endif
+
+    /// Each listener receives its own invalidations. Re-read the current snapshot
+    /// on a refresh, even if several changes arrived while handling the last one.
     public func events() -> AsyncStream<CoordinatorEvent> {
-        let (stream, continuation) = AsyncStream.makeStream(of: CoordinatorEvent.self, bufferingPolicy: .bufferingNewest(256))
+        guard !shuttingDown else { return AsyncStream { $0.finish() } }
         let id = UUID()
-        guard !shuttingDown else { continuation.finish(); return stream }
-        subscribers[id] = continuation
-        continuation.onTermination = { [weak self] _ in Task { await self?.unsubscribe(id) } }
+        let (stream, updates) = CoordinatorUpdates.makeStream { [weak self] in
+            Task { await self?.unsubscribe(id) }
+        }
+        subscribers[id] = updates
         return stream
     }
 
@@ -251,7 +366,13 @@ public actor Coordinator {
     private func unsubscribe(_ id: UUID) { subscribers[id] = nil }
 
     private func emit(_ event: CoordinatorEvent) {
-        for continuation in subscribers.values { continuation.yield(event) }
+        for updates in subscribers.values {
+            #if SHADOWCODE_ROOM_PROBE
+            if let lost = updates.yield(event) { RoomTrace.dropped(lost) }
+            #else
+            updates.yield(event)
+            #endif
+        }
     }
 
     private func activity(_ kind: String, _ text: String, workspaceID: String? = nil, roomID: String? = nil,
@@ -333,7 +454,7 @@ public actor Coordinator {
     /// Creates a room. Only known agents are added; nothing is sent until the user writes.
     @discardableResult
     public func createRoom(workspaceID: String, title: String, agentIDs: [String], objective: String = "",
-                           instructions: String = "", budget: Budget? = nil) async throws -> Room {
+                           instructions: String = "", budget: Budget? = nil, starterPrompt: String? = nil) async throws -> Room {
         let clean = try Limits.name(title, field: "Room name")
         guard try await store.workspaces().contains(where: { $0.id == workspaceID }) else {
             throw ShadowError.invalidInput("Choose the project this room works in.")
@@ -342,7 +463,7 @@ public actor Coordinator {
         let room = Room(workspaceID: workspaceID, title: clean, agentIDs: agentIDs.filter(known.contains),
                         objective: try Limits.text(objective, field: "Purpose"), instructions: try Limits.text(instructions, field: "Instructions"),
                         budget: try budget.map(Limits.budget))
-        try await store.save(room)
+        try await store.save(room, starterPrompt: starterPrompt)
         await activity("room", "Created room \(clean)", workspaceID: workspaceID, roomID: room.id)
         emit(.roomsChanged)
         return room
@@ -440,23 +561,21 @@ public actor Coordinator {
     /// The room disappears at once and is purged after `deleteUndoWindow` (or at the next
     /// launch); `undoDeleteRoom` brings it back until then.
     public func deleteRoom(_ id: String) async throws {
-        let contents = try await store.roomContents(id)
-        guard contents.activeTasks == 0 else {
-            throw ShadowError.conflict("An agent is still working in this room. Stop its work first, then delete the room.")
-        }
-        for task in try await store.openTasks(roomID: id) where task.state == .queued || task.state == .paused {
-            try await store.transition(task.id, to: .cancelled, reason: "The room was deleted.")
-        }
-        await closeSessions(roomID: id)
-        let title = try await store.room(id)?.title ?? "a room"
-        try await store.markDeleted(id)
-        await activity("room", "Deleted room \(title)", roomID: id)
+        _ = try await deleteRoomForUndo(id)
+    }
+
+    public func deleteRoomForUndo(_ id: String) async throws -> (date: Date, end: ContinuousClock.Instant) {
+        let marked = try await store.markForUndo(id)
+        emit(.activity)
         emit(.roomsChanged)
-        let window = Self.deleteUndoWindow
+        emit(.tasksChanged(roomID: id))
+        await closeSessions(roomID: id)
+        let end = await store.beginUndoWindow(id, window: Self.deleteUndoWindow)
         Task { [weak self] in
-            try? await Task.sleep(for: window)
+            try? await Task.sleep(until: end, clock: .continuous)
             await self?.purgeDeletedRooms()
         }
+        return (marked.addingTimeInterval(Double(Self.deleteUndoWindow.components.seconds)), end)
     }
 
     @discardableResult
@@ -468,8 +587,20 @@ public actor Coordinator {
 
     /// Removes rooms whose undo window has passed. `everything` (at launch) purges all of them.
     public func purgeDeletedRooms(everything: Bool = false) async {
-        let cutoff = everything ? Date.distantFuture : Date.now.addingTimeInterval(-Double(Self.deleteUndoWindow.components.seconds) + 0.5)
-        _ = try? await store.purgeDeletedRooms(before: cutoff)
+        await purgeDeletedRooms(everything: everything, now: .now)
+    }
+
+    func purgeDeletedRooms(everything: Bool, now: Date) async {
+        let cutoff = everything ? Date.distantFuture : now.addingTimeInterval(-Double(Self.deleteUndoWindow.components.seconds))
+        do {
+            let removed = try await store.purgeDeletedRooms(before: cutoff)
+            guard !removed.isEmpty else { return }
+            emit(.roomSnapshotsChanged)
+            emit(.activity)
+            emit(.approvalsChanged)
+        } catch {
+            emit(.notSaved("Some deleted rooms could not be removed from the library. Reopen ShadowCode to retry."))
+        }
     }
 
     // MARK: Templates and drafts
@@ -544,7 +675,6 @@ public actor Coordinator {
     }
 
     private func config(agentID: String, kind: AgentKind, executable: URL, modelID: String?) async throws -> ConnectionConfig {
-        let token = adapter(kind).capabilities.contains(.localModel) ? try await gateway.token(for: agentID) : nil
         let selected = try await store.setting("local_model_id")
         let modelContext = try await store.installedModels().first { $0.id == (modelID ?? selected) }?.contextLength ?? 65_536
         // The agent's context budget, when set, is what it's told it has.
@@ -552,6 +682,9 @@ public actor Coordinator {
         // The agent's own setting wins; otherwise Settings › Permissions. Read-only agents never run commands.
         let record = try await store.agent(agentID)
         let allowCommands = try await commandsAllowed(for: record)
+        // Only saved agents get a durable key. Setup can end even after a successful reply.
+        let needsKey = record != nil && adapter(kind).capabilities.contains(.localModel)
+        let token = needsKey ? try await gateway.token(for: agentID) : nil
         // Grok Bot: its routine's webhook (settings) and key (Keychain), read per session.
         var credential: String?
         var endpoint: URL?
@@ -568,12 +701,15 @@ public actor Coordinator {
     /// The key goes only to the Keychain; it is never logged or shown again. Call before
     /// `checkConnection(kind: .grokBot, ...)` with the same agent ID.
     public func saveGrokBotRoutine(agentID: String, webhook: String, key: String) async throws {
-        let url = try GrokBotWebhook.validate(webhook)
-        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, trimmed.count <= 4_096, !trimmed.contains(where: \.isNewline) else {
-            throw ShadowError.invalidInput("Paste the key Grok Bot showed with the webhook.")
+        guard !deletingProfiles.contains(agentID), routineWrites.insert(agentID).inserted else { throw ShadowError.cancelled }
+        defer { routineWrites.remove(agentID) }
+        // A retry must never replace the credentials of a saved connection.
+        guard try await store.canDiscardRoutine(agentID) else {
+            throw ShadowError.conflict("This setup can’t be reused. To change a saved key, open Agents.")
         }
-        try secrets.write(trimmed, for: GrokBotAdapter.keyAccount(agentID))
+        guard !shuttingDown, !Task.isCancelled else { throw ShadowError.cancelled }
+        let url = try GrokBotWebhook.validate(webhook)
+        try secrets.write(Self.routineKey(key), for: GrokBotAdapter.keyAccount(agentID))
         do {
             try await store.setSetting(GrokBotAdapter.webhookSetting(agentID), url.absoluteString)
         } catch {
@@ -582,15 +718,177 @@ public actor Coordinator {
         }
     }
 
+    private static func routineKey(_ key: String) throws -> String {
+        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.count <= 4_096, !trimmed.contains(where: \.isNewline) else {
+            throw ShadowError.invalidInput("Paste the key Grok Bot showed with the webhook.")
+        }
+        return trimmed
+    }
+
+    /// Test a proposed key with the agent's existing routine. A refusal or a
+    /// cancelled check must leave the saved key and room memberships alone.
+    public func replaceRoutineKey(for id: String, with key: String) async throws {
+        let proposed = try Self.routineKey(key)
+        guard !shuttingDown, !Task.isCancelled, !deletingProfiles.contains(id),
+              profileUsers[id] == nil else { throw ShadowError.cancelled }
+        beginProfileUse(id)
+        defer { endProfileUse(id) }
+        guard let agent = try await store.agent(id), agent.kind == .grokBot else {
+            throw ShadowError.notFound("Choose an existing Grok Bot connection.")
+        }
+        let busy = ShadowError.conflict("The connection is in use. Wait for work to finish and try again.")
+        guard try await !isWorking(id) else { throw busy }
+        let routine = adapter(.grokBot)
+        var setup = try await config(agentID: id, kind: .grokBot, executable: URL(fileURLWithPath: agent.executablePath), modelID: nil)
+        let saved = setup.credential
+        setup.credential = proposed
+        let check = await trackedCheck(agentID: id) { [setup] in await routine.check(setup) }
+        guard !shuttingDown, !Task.isCancelled else { throw ShadowError.cancelled }
+        guard check.outcome == .passed else {
+            throw ShadowError.unavailable(reason: "The test failed. The saved key is unchanged.",
+                                          nextStep: "Check the key and routine in Grok Bot and try again.")
+        }
+        guard try await !isWorking(id) else { throw busy }
+        // A cached routine session retains the key it was opened with.
+        await closeSessionsForAgent(id)
+        let endpoint = try await store.setting(GrokBotAdapter.webhookSetting(id))
+        guard let current = try await store.agent(id), current.kind == .grokBot,
+              current.lastCheckAt == agent.lastCheckAt, current.executablePath == agent.executablePath,
+              endpoint == setup.endpoint?.absoluteString, try await !isWorking(id),
+              profileUsers[id] == 1, !sessions.values.contains(where: { $0.agent.id == id }),
+              try secrets.read(GrokBotAdapter.keyAccount(id)) == saved else { throw busy }
+        guard !shuttingDown, !Task.isCancelled else { throw ShadowError.cancelled }
+        try secrets.write(proposed, for: GrokBotAdapter.keyAccount(id))
+        // The credential is now committed. A status failure must never imply that
+        // the old key is still in use or prompt the person to repeat the replacement.
+        do {
+            try await setConnection(agent, passed: true, summary: "Grok Bot accepted the replacement key.", checkedAt: .now)
+        } catch {
+            throw ShadowError.unavailable(reason: "The new key was saved, but the connection status could not be updated.",
+                                          nextStep: "Check the connection again before sending work.")
+        }
+    }
+
     /// Forgets a Grok Bot setup that was never connected (the person cancelled).
-    public func discardGrokBotRoutine(agentID: String) async {
-        guard (try? await store.agent(agentID)) == nil else { return }
-        try? secrets.delete(GrokBotAdapter.keyAccount(agentID))
-        try? await store.setSetting(GrokBotAdapter.webhookSetting(agentID), nil)
+    @discardableResult
+    public func discardGrokBotRoutine(agentID: String) async -> String? {
+        guard !routineWrites.contains(agentID), deletingProfiles.insert(agentID).inserted else { return nil }
+        defer { deletingProfiles.remove(agentID) }
+        do {
+            // Never infer an abandoned setup from a failed lookup or an unfamiliar kind.
+            guard try await store.canDiscardRoutine(agentID) else { return nil }
+            let cleanup = AgentCleanup(id: agentID, abandonedSetup: true, items: [.routine, .webhook])
+            // If the receipt cannot be written, still attempt each authorized deletion.
+            do { try await store.rememberCleanup(cleanup) }
+            catch { log.error("routine_cleanup_record_failed") }
+            let unresolved = await cleanLocalItems(cleanup)
+            if unresolved != nil { emit(.agentsChanged) }
+            return unresolved?.message
+        } catch {
+            return "Couldn't verify cleanup of this Grok Bot setup. Check local storage and review the routine in Grok Bot."
+        }
+    }
+
+    public func agentCleanupStatus() async throws -> AgentCleanupStatus { try await store.agentCleanupStatus() }
+
+    public func pendingAgentCleanups() async throws -> [AgentCleanup] { try await agentCleanupStatus().pending }
+
+    /// Retry only outstanding local deletions, never setup, session or folder operations.
+    public func retryAgentCleanup(_ id: String) async throws {
+        guard !shuttingDown, deletingProfiles.insert(id).inserted else { throw ShadowError.cancelled }
+        sessionChanges += 1
+        defer {
+            deletingProfiles.remove(id)
+            finishSessionChange()
+            emit(.agentsChanged)
+        }
+        guard let pending = try await store.cleanupForRetry(id) else { return }
+        if let unresolved = await cleanLocalItems(pending) {
+            throw ShadowError.unavailable(reason: unresolved.message, nextStep: "Check local storage and Keychain access, then retry.")
+        }
+    }
+
+    private func cleanLocalItems(_ pending: AgentCleanup) async -> AgentCleanup? {
+        var unresolved = pending
+        unresolved.items.removeAll()
+        let id = pending.id
+        for item in pending.items {
+            do {
+                switch item {
+                case .gateway: try await gateway.revoke(agentID: id)
+                case .budget: try await store.setSetting(Self.contextBudgetKey(id), nil)
+                case .routine: try secrets.delete(GrokBotAdapter.keyAccount(id))
+                case .webhook: try await store.setSetting(GrokBotAdapter.webhookSetting(id), nil)
+                }
+            } catch { unresolved.items.append(item) }
+        }
+        // If narrowing the receipt fails, the original remains safe to repeat.
+        do { try await store.rememberCleanup(unresolved) } catch { return pending }
+        return unresolved.items.isEmpty ? nil : unresolved
+    }
+
+    private static var cancelledCheck: HealthCheck {
+        HealthCheck(outcome: .failed, summary: "Connection check cancelled.", steps: [], reply: nil, duration: .zero)
+    }
+
+    // Wizard checks can own a helper before there is a saved agent or room.
+    // Register them before suspension and propagate both window and app cancellation.
+    private func trackedCheck(agentID: String, _ operation: @escaping @Sendable () async -> HealthCheck) async -> HealthCheck {
+        guard !shuttingDown, !Task.isCancelled, !deletingProfiles.contains(agentID),
+              !connectingLocalAgents.contains(agentID) else { return Self.cancelledCheck }
+        beginProfileUse(agentID)
+        defer { endProfileUse(agentID) }
+        if let cleanup = profileCleanup[agentID] { await cleanup.value }
+        guard !shuttingDown, !Task.isCancelled else { return Self.cancelledCheck }
+        let result = await cancellableCheck(operation)
+        return shuttingDown || Task.isCancelled ? Self.cancelledCheck : result
+    }
+
+    // Looking for a replacement executable can itself run a version probe.
+    // Give it the same quit and caller cancellation as a protocol handshake.
+    private func cancellableCheck<T: Sendable>(_ operation: @escaping @Sendable () async -> T) async -> T {
+        let id = UUID()
+        let check = Task { await operation() }
+        cancelChecks[id] = { check.cancel() }
+        defer { cancelChecks[id] = nil }
+        return await withTaskCancellationHandler {
+            await check.value
+        } onCancel: {
+            check.cancel()
+        }
+    }
+
+    private func runCheck(_ config: ConnectionConfig, kind: AgentKind, probe: Bool) async throws -> HealthCheck {
+        let connection = adapter(kind)
+        @Sendable func run(_ configuration: ConnectionConfig) async -> HealthCheck {
+            guard !Task.isCancelled else { return Self.cancelledCheck }
+            if probe { return await ConnectionCheck.probe(adapter: connection, config: configuration) }
+            return await connection.check(configuration)
+        }
+        guard connection.capabilities.contains(.localModel), config.gatewayToken == nil else { return await run(config) }
+        return try await gateway.withCheckToken(for: config.agentID) { token in
+            var temporary = config
+            temporary.gatewayToken = token
+            return await run(temporary)
+        }
     }
 
     /// Wizard step 3: is it there and does it speak the protocol? No model is used.
     public func probeConnection(kind: AgentKind, executable: URL, agentID: String) async -> HealthCheck {
+        await trackedCheck(agentID: agentID) { await self.performProbeConnection(kind: kind, executable: executable, agentID: agentID) }
+    }
+
+    /// Setup checks the selected program before asking to use the account for a message.
+    /// Track the attempt for cancellation without creating a saved agent folder.
+    public func probeGrokSignIn(executable: URL, attempt: UUID) async -> HealthCheck {
+        await trackedCheck(agentID: attempt.uuidString) {
+            await self.performProbeConnection(kind: .grok, executable: executable, agentID: attempt.uuidString, temporary: true)
+        }
+    }
+
+    private func performProbeConnection(kind: AgentKind, executable: URL, agentID: String, temporary: Bool = false) async -> HealthCheck {
+        guard !shuttingDown, !Task.isCancelled else { return Self.cancelledCheck }
         guard FileManager.default.isExecutableFile(atPath: executable.path) else {
             return HealthCheck(outcome: .failed, summary: "\(executable.path) isn't a program ShadowCode can run. Choose another file, or install \(kind.displayName) again.", steps: [], reply: nil, duration: .zero)
         }
@@ -599,19 +897,61 @@ public actor Coordinator {
             let selected = try await store.setting("local_model_id")
             let configuration = try await config(agentID: agentID, kind: kind, executable: executable,
                                                  modelID: models.first { $0.id == selected }?.id ?? models.first?.id)
-            let result = await ConnectionCheck.probe(adapter: adapter(kind), config: configuration)
-            await activity("agent", "\(kind.displayName) handshake \(result.outcome == .passed ? "passed" : "failed: \(result.summary)")", agentID: agentID)
+            guard !shuttingDown, !Task.isCancelled else { return Self.cancelledCheck }
+            let result: HealthCheck
+            if temporary {
+                result = try await temporaryGrokProbe(configuration)
+            } else {
+                result = try await runCheck(configuration, kind: kind, probe: true)
+            }
+            guard !shuttingDown, !Task.isCancelled else { return Self.cancelledCheck }
+            await activity("agent", "\(kind.displayName) handshake \(result.outcome == .passed ? "passed" : "failed: \(result.summary)")",
+                           agentID: temporary ? nil : agentID)
             return result
         } catch {
             let safeError = Redactor.redact(error.localizedDescription)
-            await activity("agent", "\(kind.displayName) handshake couldn't start: \(safeError)", agentID: agentID)
+            await activity("agent", "\(kind.displayName) handshake couldn't start: \(safeError)", agentID: temporary ? nil : agentID)
             return HealthCheck(outcome: .failed, summary: safeError, steps: [], reply: nil, duration: .zero)
         }
+    }
+
+    private func temporaryGrokProbe(_ configuration: ConnectionConfig) async throws -> HealthCheck {
+        var probe = configuration
+        let folder = paths.logs.appendingPathComponent(".grok-check-\(UUID())", isDirectory: true)
+        let unavailable = ShadowError.storage("Couldn't create a temporary folder for the Grok check.")
+        guard mkdir(folder.path, 0o700) == 0 else { throw unavailable }
+        let directory = open(folder.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard directory >= 0 else {
+            rmdir(folder.path)
+            throw unavailable
+        }
+        defer {
+            // The session has closed. Never sweep the directory or follow a replacement.
+            var opened = stat(), current = stat(), file = stat()
+            if fstat(directory, &opened) == 0, lstat(folder.path, &current) == 0,
+               opened.st_dev == current.st_dev, opened.st_ino == current.st_ino {
+                if fstatat(directory, "shadowcode-acp.log", &file, AT_SYMLINK_NOFOLLOW) == 0,
+                   file.st_mode & S_IFMT == S_IFREG, file.st_nlink == 1 {
+                    unlinkat(directory, "shadowcode-acp.log", 0)
+                }
+                unlinkat(directory, "check-workspace", AT_REMOVEDIR)
+                if rmdir(folder.path) != 0 { log.error("grok_probe_cleanup_incomplete") }
+            }
+            Darwin.close(directory)
+        }
+        probe.profileDirectory = folder
+        try Task.checkCancellation()
+        return await ConnectionCheck.probe(adapter: adapter(.grok), config: probe)
     }
 
     /// Wizard step 5: a real test reply. A real round trip; the agent is saved only by `connect`
     /// with a check that passed.
     public func checkConnection(kind: AgentKind, executable: URL, modelID: String?, agentID: String) async -> HealthCheck {
+        await trackedCheck(agentID: agentID) { await self.performCheckConnection(kind: kind, executable: executable, modelID: modelID, agentID: agentID) }
+    }
+
+    private func performCheckConnection(kind: AgentKind, executable: URL, modelID: String?, agentID: String) async -> HealthCheck {
+        guard !shuttingDown, !Task.isCancelled else { return Self.cancelledCheck }
         // Grok Bot is an app reached through its webhook, not a program ShadowCode runs.
         guard adapter(kind).profile.transport == .rest || FileManager.default.isExecutableFile(atPath: executable.path) else {
             return HealthCheck(outcome: .failed, summary: "\(executable.path) isn't a program ShadowCode can run. Choose another file, or install \(kind.displayName) again.", steps: [], reply: nil, duration: .zero)
@@ -624,7 +964,9 @@ public actor Coordinator {
         do {
             let configuration = try await config(agentID: agentID, kind: kind, executable: executable, modelID: modelID)
             await activity("agent", "Checking the \(kind.displayName) connection", agentID: agentID)
-            let result = await adapter(kind).check(configuration)
+            guard !shuttingDown, !Task.isCancelled else { return Self.cancelledCheck }
+            let result = try await runCheck(configuration, kind: kind, probe: false)
+            guard !shuttingDown, !Task.isCancelled else { return Self.cancelledCheck }
             await activity("agent", "\(kind.displayName) check \(result.outcome == .passed ? "passed" : "failed"): \(result.summary)", agentID: agentID)
             return result
         } catch {
@@ -638,39 +980,82 @@ public actor Coordinator {
     @discardableResult
     public func connect(kind: AgentKind, name: String, executable: URL, modelID: String?, agentID: String,
                         check: HealthCheck) async throws -> AgentRecord {
+        guard !shuttingDown, !Task.isCancelled, !deletingProfiles.contains(agentID) else { throw ShadowError.cancelled }
+        guard kind != .grokBot || routineWrites.insert(agentID).inserted else { throw ShadowError.cancelled }
+        defer { if kind == .grokBot { routineWrites.remove(agentID) } }
         guard check.outcome == .passed else {
             throw ShadowError.invalidInput("An agent is added only after its connection check passes.")
         }
         let record = AgentRecord(id: agentID, kind: kind, name: try Limits.name(name, field: "Agent name"),
                                  executablePath: executable.path, modelID: modelID, state: .connected, lastCheckAt: .now,
                                  lastCheckSummary: check.summary)
-        try await store.save(record)
+        if adapter(kind).capabilities.contains(.localModel) {
+            try await saveLocalConnection(record)
+        } else {
+            try await store.save(record)
+        }
         await activity("agent", "Connected \(record.name) (\(kind.displayName))", agentID: agentID)
         emit(.agentsChanged)
         return record
     }
 
-    /// Removes an agent. Its private folder (`paths.agentProfile`) stays unless `deletingFolder`;
-    /// deleting it is refused while the agent is working, because its program still uses it.
+    private func saveLocalConnection(_ record: AgentRecord) async throws {
+        let id = record.id
+        // A running OpenClaw helper can still be using a check's temporary key.
+        // Close the gap in both directions while the durable key and agent are saved.
+        guard profileUsers[id] == nil, profileCleanup[id] == nil, connectingLocalAgents.insert(id).inserted else {
+            throw ShadowError.conflict("This connection is still in use. Wait for the check to finish and try again.")
+        }
+        beginProfileUse(id)
+        defer {
+            connectingLocalAgents.remove(id)
+            endProfileUse(id)
+        }
+        let key = try await gateway.storedToken(for: id)
+        do {
+            guard !shuttingDown, !Task.isCancelled else { throw ShadowError.cancelled }
+            try await store.save(record)
+        } catch {
+            if key.created { try await gateway.discardNewToken(key.token, for: id) }
+            throw error
+        }
+    }
+
+    /// Both choices revoke the connection. Keep the profile unless deletion was requested.
     public func removeAgent(_ id: String, deletingFolder: Bool = false) async throws {
-        if deletingFolder, try await isWorking(id) {
+        guard !shuttingDown, !deletingProfiles.contains(id) else { throw ShadowError.cancelled }
+        // A pending opener could otherwise recreate the connection after removal,
+        // even when the person chooses to keep the folder.
+        guard try await !isWorking(id), !shuttingDown, profileUsers[id] == nil,
+              profileCleanup[id] == nil, deletingProfiles.insert(id).inserted else {
             throw ShadowError.unavailable(reason: "This agent is still working.",
-                                          nextStep: "Stop its work first (⌘.), then remove it and delete its folder.")
+                                          nextStep: "Wait for its check to finish or stop its work, then remove it.")
+        }
+        sessionChanges += 1
+        defer {
+            deletingProfiles.remove(id)
+            finishSessionChange()
         }
         for key in sessions.keys where key.hasSuffix(":\(id)") { await closeSession(key: key) }
-        let wasGrokBot = try await store.agent(id)?.kind == .grokBot
-        try await store.removeAgent(id)
-        if wasGrokBot {
-            try? secrets.delete(GrokBotAdapter.keyAccount(id))
-            try? await store.setSetting(GrokBotAdapter.webhookSetting(id), nil)
-        }
+        guard let agent = try await store.agent(id) else { return }
+        var cleanup = AgentCleanup(id: id, abandonedSetup: false, items: [.gateway, .budget])
+        if agent.kind == .grokBot { cleanup.items += [.routine, .webhook] }
+        // Quit may have taken over cleanup while the session was closing.
+        // Leave its owner and profile intact for the shutdown sweep.
+        guard !shuttingDown else { throw ShadowError.cancelled }
+        try await store.removeAgent(id, cleanup: cleanup)
         await gateway.cancel(agentID: id)
         await gateway.setContextBudget(nil, for: id)
-        try? await store.setSetting(Self.contextBudgetKey(id), nil)
-        try? await gateway.revoke(agentID: id)
+        let unresolved = await cleanLocalItems(cleanup)
         emit(.agentsChanged)
         emit(.roomsChanged)
-        guard deletingFolder else { return }
+        if deletingFolder { try await deleteRemovedAgentFolder(id) }
+        if let unresolved {
+            throw ShadowError.unavailable(reason: unresolved.message, nextStep: "In Agents, choose Retry Local Cleanup.")
+        }
+    }
+
+    private func deleteRemovedAgentFolder(_ id: String) async throws {
         // A session that was opening when the agent was removed ends before its folder goes.
         await closeSessionsForAgent(id)
         let folder = paths.agentProfile(id)
@@ -695,18 +1080,26 @@ public actor Coordinator {
     /// `program` is a file the person chose instead; it is kept only when it passes.
     @discardableResult
     public func checkAgent(_ id: String, program: URL? = nil) async throws -> HealthCheck {
+        guard !shuttingDown, !Task.isCancelled, !deletingProfiles.contains(id) else { return Self.cancelledCheck }
+        beginProfileUse(id)
+        defer { endProfileUse(id) }
         guard let agent = try await store.agent(id) else { throw ShadowError.notFound("That agent was removed.") }
         guard try await !isWorking(id) else {
             throw ShadowError.unavailable(reason: "\(agent.name) is working right now.",
                                           nextStep: "Wait for it to finish or stop its work, then check again.")
         }
         var executable = program ?? URL(fileURLWithPath: agent.executablePath)
-        if program == nil, programIsMissing(agent), let found = await adapter(agent.kind).detect(home: home).executable,
-           FileManager.default.isExecutableFile(atPath: found.path) {
-            executable = found
+        if program == nil, programIsMissing(agent) {
+            guard !shuttingDown, !Task.isCancelled else { return Self.cancelledCheck }
+            let detector = adapter(agent.kind)
+            let detection = await cancellableCheck { [home] in await detector.detect(home: home) }
+            if let found = detection.executable, FileManager.default.isExecutableFile(atPath: found.path) {
+                executable = found
+            }
         }
         let result = await checkConnection(kind: agent.kind, executable: executable, modelID: agent.modelID, agentID: id)
-        try await setConnection(id, passed: result.outcome == .passed, summary: result.summary, executable: executable, checkedAt: .now)
+        guard !shuttingDown, !Task.isCancelled else { return Self.cancelledCheck }
+        try await setConnection(agent, passed: result.outcome == .passed, summary: result.summary, executable: executable, checkedAt: .now)
         return result
     }
 
@@ -716,14 +1109,8 @@ public actor Coordinator {
     }
 
     /// Updates only what a check or a launch learned, on the agent as it is stored now.
-    private func setConnection(_ id: String, passed: Bool, summary: String, executable: URL? = nil, checkedAt: Date? = nil) async throws {
-        guard var agent = try await store.agent(id) else { return }
-        agent.state = passed ? .connected : .needsAttention
-        agent.lastCheckSummary = summary
-        // The date says when the agent last gave a real reply, so only a pass moves it.
-        if passed, let checkedAt { agent.lastCheckAt = checkedAt }
-        if passed, let executable { agent.executablePath = executable.path }
-        try await store.save(agent)
+    private func setConnection(_ agent: AgentRecord, passed: Bool, summary: String, executable: URL? = nil, checkedAt: Date? = nil) async throws {
+        try await store.recordConnection(for: agent, passed: passed, summary: summary, executable: executable, checkedAt: checkedAt)
         emit(.agentsChanged)
     }
 
@@ -792,13 +1179,18 @@ public actor Coordinator {
 
     // MARK: Messages and tasks
 
+    /// A running reply can be newer than the latest persisted partial body.
+    package func currentReplies(for ids: Set<String>) -> [String: String] {
+        liveReplies.filter { ids.contains($0.key) }
+    }
+
     /// The conversation as the room shows it now (its active branch).
     public func messages(roomID: String) async throws -> [Message] {
         try await display(historyIn: roomID).transcript(roomID: roomID)
     }
     /// The end of the conversation shown, for Quick Chat.
     public func recentMessages(roomID: String, limit: Int) async throws -> [Message] {
-        try await store.recentTranscript(roomID: roomID, limit: limit)
+        try await display(historyIn: roomID).recentTranscript(roomID: roomID, limit: limit)
     }
     public func toolCalls(roomID: String) async throws -> [ToolCallRecord] {
         if let calls = try await store.shortToolLog(roomID: roomID) { return calls }
@@ -810,15 +1202,28 @@ public actor Coordinator {
         guard let message = try await store.message(messageID) else { return [] }
         return try await store.revisions(of: message.revisionRoot)
     }
-    public func conversation(roomID: String) async throws -> (messages: [Message], revisions: [String: [Message]]) {
-        try await display(historyIn: roomID).conversation(roomID: roomID)
+    public func conversation(roomID: String, including selectedID: String? = nil) async throws
+        -> (messages: [Message], revisions: [String: [Message]]) {
+        let page = try await conversationPage(roomID: roomID, including: selectedID)
+        return (page.messages, page.revisions)
+    }
+    package func conversationPage(roomID: String, including selectedID: String?) async throws -> Store.Conversation {
+        if let recent = try await store.shortConversation(roomID: roomID) { return recent }
+        return try await displayStore.conversation(roomID: roomID, including: selectedID)
     }
     public func revisionGroups(roomID: String) async throws -> [String: [Message]] {
         try await conversation(roomID: roomID).revisions
     }
     public func inProgressCount() async throws -> Int { try await store.inProgressCount() }
     public func tasks(roomID: String? = nil) async throws -> [TaskRecord] {
-        try await display().openTasks(roomID: roomID, includeHistory: true)
+        if let tasks = try await store.shortTasks(roomID: roomID) { return tasks }
+        return try await displayStore.openTasks(roomID: roomID, includeHistory: true)
+    }
+    package func planTasks(roomID: String) async throws -> [TaskRecord] {
+        try await displayStore.planTasks(roomID: roomID)
+    }
+    package func olderReplyIssues(roomID: String, messages: [Message], listed: [TaskRecord]) async throws -> [String: Store.ReplyIssue] {
+        try await displayStore.olderReplyIssues(roomID: roomID, messages: messages, listed: listed)
     }
     public func transitions(taskID: String) async throws -> [TaskTransition] { try await store.transitions(taskID: taskID) }
     public func approvals(roomID: String? = nil, pendingOnly: Bool = false) async throws -> [ApprovalRequest] {
@@ -841,12 +1246,13 @@ public actor Coordinator {
     /// Resolve mentions from the user's text only. An attached filename is never an instruction
     /// to copy another agent. Quick Chat does not own the regular window's draft.
     @discardableResult
-    public func sendDraft(_ draft: Draft, attachmentList: String, quickChat: Bool) async throws -> [TaskRecord] {
+    public func sendDraft(_ draft: Draft, attachmentList: String, quickChat: Bool,
+                          expectedRecipients: Set<String>? = nil) async throws -> [TaskRecord] {
         guard let room = try await store.room(draft.roomID) else { throw ShadowError.notFound("That room no longer exists.") }
         if !quickChat { try await saveDraft(draft) }
         return try await dispatch(draft.body, room: room, mentions: draft.mentions, budget: nil,
                                   branch: nil, revisionOf: nil, attachmentList: attachmentList,
-                                  clearDraftThrough: quickChat ? nil : draft.updatedAt)
+                                  clearDraftThrough: quickChat ? nil : draft.updatedAt, expectedRecipients: expectedRecipients)
     }
 
     /// Which room agents a message addresses: picked mentions plus typed `@Name` (whole name,
@@ -856,7 +1262,9 @@ public actor Coordinator {
         guard text.contains("@") else {
             return mentions.isEmpty ? [] : agents.filter { mentions.contains($0.id) }
         }
-        var claimed: [Range<String.Index>] = []
+        // Bound overlap checks by the matched text. Comparing the next
+        // mention to every earlier range stalls large pasted messages.
+        var claimed = Set<String.Index>()
         var typed = Set<String>()
         for agent in agents.sorted(by: { $0.name.count > $1.name.count }) {
             var search = text.startIndex..<text.endIndex
@@ -870,8 +1278,8 @@ public actor Coordinator {
                     let before = text[text.index(before: range.lowerBound)]
                     startsName = before.isWhitespace || "([{<,;:‘“'\"".contains(before)
                 }
-                if startsName && wholeName && !claimed.contains(where: { $0.overlaps(range) }) {
-                    claimed.append(range)
+                if startsName && wholeName && claimed.isDisjoint(with: text[range].indices) {
+                    claimed.formUnion(text[range].indices)
                     // Claim the entire prefix so a shorter agent name cannot win either,
                     // and ignore scoped paths or compound identifiers (@name/path, @name-pkg, @name_id, @name.ext).
                     let continuesToken: Bool
@@ -900,18 +1308,51 @@ public actor Coordinator {
                 search = after..<text.endIndex
             }
         }
-        return agents.filter { mentions.contains($0.id) || typed.contains($0.id) }
+        // A text range identifies a name, not necessarily one agent. Preserve
+        // every matching ID so the picker can retain an explicit selection
+        // regardless of directory order. Never add a namesake to that selection.
+        let chosen = agents.filter { mentions.contains($0.id) }
+        let names = agents.filter { typed.contains($0.id) }.map(\.name).filter { name in
+            !chosen.contains { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+        }
+        return agents.filter { agent in
+            mentions.contains(agent.id) || names.contains { agent.name.caseInsensitiveCompare($0) == .orderedSame }
+        }
+    }
+
+    /// A plain @name cannot disambiguate same-name agents. Fail before
+    /// creating tasks instead of treating an unresolved name as a broadcast.
+    public static func resolvedAddresses(_ text: String, mentions: [String], agents: [AgentRecord]) throws -> [AgentRecord] {
+        let matches = addressed(text, mentions: mentions, agents: agents)
+        let picked = Set(mentions)
+        if !picked.isEmpty, text.contains("@") {
+            // A renamed agent's old name may now point to a different provider.
+            let typed = Set(addressed(text, mentions: [], agents: agents).map(\.id))
+            guard typed.isEmpty || picked.isSubset(of: typed) else {
+                throw ShadowError.conflict("A selected name has changed. Remove the old @name and select the intended agent again.")
+            }
+        }
+        for (index, agent) in matches.enumerated() where matches.prefix(index).contains(where: {
+            agent.name.caseInsensitiveCompare($0.name) == .orderedSame
+        }) {
+            throw ShadowError.invalidInput("Agents share a name. Delete the repeated name and pick one agent from the @ list, or give them distinct names.")
+        }
+        return matches
     }
 
     private func dispatch(_ text: String, room: Room, mentions: [String], budget: Budget?, branch: Branch?,
-                          revisionOf: String?, attachmentList: String = "",
-                          clearDraftThrough: Date? = nil) async throws -> [TaskRecord] {
+                          revisionOf: String?, revising messageID: String? = nil, attachmentList: String = "",
+                          clearDraftThrough: Date? = nil, routingText: String? = nil,
+                          expectedRecipients: Set<String>? = nil) async throws -> [TaskRecord] {
         let prompt = try Limits.message(text)
         let body = attachmentList.isEmpty ? prompt : try Limits.message(prompt + "\n\nAttached files:\n" + attachmentList)
         let roomID = room.id
         guard !room.isArchived else {
             throw ShadowError.unavailable(reason: "This room is archived.", nextStep: "Restore it from the room's menu to continue the conversation.")
         }
+        #if SHADOWCODE_ROOM_PROBE
+        RoomTrace.mark("dispatch.context")
+        #endif
         let (agents, limits) = try await store.turnContext(in: room, budget: budget)
         guard !agents.isEmpty else {
             throw ShadowError.unavailable(reason: "This room has no agents yet.", nextStep: "Add an agent to the room, then send your message.")
@@ -919,9 +1360,15 @@ public actor Coordinator {
         guard Set(mentions).isSubset(of: agents.map(\.id)) else {
             throw ShadowError.conflict("A selected agent left this room. Review the recipients before sending again.")
         }
+        #if SHADOWCODE_ROOM_PROBE
+        RoomTrace.mark("dispatch.address")
+        #endif
         let branchID = branch?.id ?? room.activeBranchID
-        let mentioned = Self.addressed(prompt, mentions: mentions, agents: agents)
+        let mentioned = try Self.resolvedAddresses(routingText ?? prompt, mentions: mentions, agents: agents)
         let targets = mentioned.isEmpty ? agents : mentioned
+        if let expectedRecipients, Set(targets.map(\.id)) != expectedRecipients {
+            throw ShadowError.conflict("The recipients changed. Check Recipients before sending again.")
+        }
         let correlation = newID()
         let tasks = targets.map { agent in
             var task = TaskRecord(workspaceID: room.workspaceID, roomID: roomID, ownerAgentID: agent.id, correlationID: correlation,
@@ -935,26 +1382,42 @@ public actor Coordinator {
                               recipient: targets.count == 1 ? .agent(targets[0].id) : .room(roomID),
                               correlationID: correlation, body: body, taskID: tasks[0].id, branchID: branchID,
                               revisionOf: revisionOf, mentions: mentioned.map(\.id))
-        return try await submit(tasks, message: message, in: room, branch: branch, clearDraftThrough: clearDraftThrough)
+        return try await submit(tasks, message: message, in: room, branch: branch, revising: messageID,
+                                clearDraftThrough: clearDraftThrough)
     }
 
     private func submit(_ tasks: [TaskRecord], message: Message?, in room: Room, branch: Branch?,
-                        clearDraftThrough: Date? = nil) async throws -> [TaskRecord] {
+                        revising messageID: String? = nil, clearDraftThrough: Date? = nil) async throws -> [TaskRecord] {
         guard !shuttingDown else { throw CancellationError() }
         guard !revisingRooms.contains(room.id) else {
             throw ShadowError.conflict("The conversation is changing. Check the active version and try again.")
         }
         if branch != nil { revisingRooms.insert(room.id) }
         defer { if branch != nil { revisingRooms.remove(room.id) } }
+        #if SHADOWCODE_ROOM_PROBE
+        RoomTrace.mark("writer.request")
+        #endif
         let committed = try await store.commitTurn(tasks, message: message, in: room, branch: branch,
-                                                   clearDraftThrough: clearDraftThrough)
+                                                   revising: messageID, clearDraftThrough: clearDraftThrough)
+        #if SHADOWCODE_ROOM_PROBE
+        RoomTrace.mark("fanout.begin")
+        #endif
         if branch != nil {
             await closeSessions(roomID: room.id)
             emit(.roomsChanged)
         }
         emit(.messagesChanged(roomID: room.id))
+        #if SHADOWCODE_ROOM_PROBE
+        RoomTrace.mark("queue.begin")
+        #endif
         for turn in committed { start(turn) }
+        #if SHADOWCODE_ROOM_PROBE
+        RoomTrace.mark("queue.end")
+        #endif
         emit(.tasksChanged(roomID: room.id))
+        #if SHADOWCODE_ROOM_PROBE
+        RoomTrace.mark("fanout.end")
+        #endif
         return committed.map(\.task)
     }
 
@@ -963,23 +1426,137 @@ public actor Coordinator {
     /// as they were (switch back with `showRevision`).
     @discardableResult
     public func editMessage(_ messageID: String, newText: String, mentions: [String] = []) async throws -> [TaskRecord] {
-        let (room, view, position) = try await locate(messageID)
-        guard view[position].sender == .user else { throw ShadowError.invalidInput("Only your own messages can be edited.") }
+        try await editMessage(messageID, newText: newText) { _, _ in mentions }
+    }
+
+    @discardableResult
+    package func editMessage(_ messageID: String, newText: String,
+                             selectedMentions: @Sendable (String, String) -> [String]) async throws -> [TaskRecord] {
+        let (room, original) = try await locate(messageID)
+        guard original.sender == .user else { throw ShadowError.invalidInput("Only your own messages can be edited.") }
         guard try await !roomHasOpenWork(room.id) else {
             throw ShadowError.unavailable(reason: "Agents are still working in this room.", nextStep: "Wait for them to finish or stop them (⌘.), then edit.")
         }
-        let branch = Branch(roomID: room.id, parentID: room.activeBranchID, forkAfterMessageID: position > 0 ? view[position - 1].id : nil,
+        let branch = Branch(roomID: room.id, parentID: room.activeBranchID, forkAfterMessageID: nil,
                             reason: "Edited a message")
-        return try await dispatch(newText, room: room, mentions: mentions, budget: nil, branch: branch,
-                                  revisionOf: view[position].revisionRoot)
+        let body = try Limits.message(newText)
+        let routing = try await editRoutingText(original, body: body)
+        let mentions = selectedMentions(routing.previous, routing.edited)
+        if !original.mentions.isEmpty, routing.previous.contains("@"), routing.edited.contains("@") {
+            // A name in an unchanged passage can acquire a new owner. Require
+            // the user to remove the stale token rather than silently adding them.
+            let agents = try await store.agents().filter { room.agentIDs.contains($0.id) }
+            let previous = Self.addressed(routing.previous, mentions: original.mentions, agents: agents)
+            let unexpected = Set(previous.map(\.id)).subtracting(original.mentions)
+            if !unexpected.isEmpty, Self.addressed(routing.edited, mentions: mentions, agents: agents)
+                .contains(where: { unexpected.contains($0.id) }) {
+                throw ShadowError.conflict("A name now belongs to another agent. Remove the old @name and check the recipients.")
+            }
+        }
+        return try await dispatch(body, room: room, mentions: mentions, budget: nil, branch: branch,
+                                  revisionOf: original.revisionRoot, revising: messageID, routingText: routing.edited)
+    }
+
+    /// Only the full body survives a send. Recover individual file entries from the first
+    /// version so removing one attachment doesn't turn a different filename into a mention.
+    private func editRoutingText(_ original: Message, body: String) async throws -> (previous: String, edited: String) {
+        let plain = (original.body, body)
+        guard original.body.contains("/"), original.body.contains("@") || body.contains("@") else { return plain }
+        var first = original
+        if let id = original.revisionOf, let root = try await store.message(id), root.roomID == original.roomID {
+            first = root
+        }
+        let marker = "\n- /"
+        let header = "Attached files:"
+        guard let separator = first.body.range(of: "\n\n" + header + marker, options: .backwards) else { return plain }
+        let list = String(first.body[first.body.index(separator.lowerBound, offsetBy: 2)...])
+        // An ordinary newline can be part of a filename. Match longer entries first
+        // when one path is a prefix of another, and remove only one copy per entry.
+        let paths = list.components(separatedBy: marker).dropFirst().map { "/" + $0 }
+        let entries = paths.filter { $0.contains("@") }.sorted { $0.utf8.count > $1.utf8.count }
+        func completeLine(_ value: String, in text: String) -> Range<String.Index>? {
+            guard let range = text.range(of: value, options: [.literal, .backwards]),
+                  range.upperBound == text.endIndex || text[range.upperBound].isNewline else { return nil }
+            return range
+        }
+        func prose(_ text: String) -> String {
+            func isFileRow(_ line: Substring, allowBarePath: Bool) -> Bool {
+                let trimmed = line.drop(while: \.isWhitespace)
+                let row = trimmed.drop { $0.isWhitespace || "-•*+–—".contains($0) }
+                return row.first == "/" && (allowBarePath || row.startIndex != trimmed.startIndex)
+            }
+            // Additional file bullets extend both original and edited lists.
+            // An adjacent slash command can narrow the audience.
+            func afterList(_ suffix: Substring) -> String {
+                let rows = suffix.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+                return rows.dropFirst().drop { isFileRow($0, allowBarePath: false) }.joined(separator: "\n")
+            }
+            // A matching block already identifies its last original file.
+            // Start at the line break so afterList skips just the empty row.
+            if let block = completeLine(list, in: text) {
+                return String(text[..<block.lowerBound]) + "\n" + afterList(text[block.upperBound...])
+            }
+            let lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+            let heading = lines.indices.dropLast().last { i in
+                lines[i].trimmingCharacters(in: .whitespaces) == header && isFileRow(lines[i + 1], allowBarePath: true)
+            }
+            let start = heading.map { lines[$0 + 1].startIndex } ?? text.startIndex
+            var suffix = String(text[start...])
+            // Preserve an exact multiline path even when the editor adds prose
+            // after the list. A matching prefix alone may be a renamed file.
+            for entry in entries {
+                var path = entry
+                for note in [" (file not found)", " (outside the project folder)"] where path.hasSuffix(note) {
+                    path.removeLast(note.count)
+                }
+                if let range = completeLine(entry, in: suffix) ?? (path != entry ? completeLine(path, in: suffix) : nil) {
+                    suffix.replaceSubrange(range, with: "/")
+                }
+            }
+            if heading != nil { suffix = afterList(suffix[...]) }
+            return String(text[..<start]) + suffix
+        }
+        let previous = prose(original.body)
+        guard previous != original.body else { return plain }
+        let edited = prose(body)
+
+        if !first.mentions.isEmpty || body.contains("@") {
+            // Parse whole names against room participants before checking the actual
+            // recipients. A recipient named only in the list proves it was typed text.
+            let ids = Set(first.mentions)
+            let members = try await store.room(first.roomID)?.agentIDs ?? []
+            let agents = try await store.agentDirectory().filter { ids.contains($0.id) || members.contains($0.id) }
+            func recipients(_ text: String) -> Set<String> {
+                Set(Self.addressed(text, mentions: [], agents: agents).map(\.id)).intersection(ids)
+            }
+            let listed = recipients(list)
+            if !listed.isEmpty {
+                guard listed.isSubset(of: recipients(String(first.body[..<separator.lowerBound]))) else { return plain }
+                // A pasted list can be identical to a generated one if the same @name
+                // was also in the prompt. Don't guess when that changes who receives it.
+                guard listed.intersection(recipients(body)).isSubset(of: recipients(edited)) else {
+                    throw ShadowError.invalidInput("A recipient’s @name appears only in a file path. Type that @name outside the file list or remove the path. Without any @names, everyone in the room gets the message.")
+                }
+            }
+            if let section = edited.range(of: header, options: .backwards),
+               paths.contains(where: { $0.contains("\n") }), completeLine(list, in: body) == nil,
+               edited[section.upperBound...].contains("@") {
+                throw ShadowError.invalidInput("A file name spans multiple lines. Put the intended @names before the file list and remove the ambiguous lines before sending.")
+            }
+            if !original.mentions.isEmpty, body != edited,
+               Self.addressed(edited, mentions: [], agents: agents).isEmpty,
+               !Self.addressed(body, mentions: [], agents: agents).isEmpty {
+                throw ShadowError.invalidInput("A name appears only in a file path. Type the intended @name outside the file list or remove the path. Without any @names, everyone in the room gets the message.")
+            }
+        }
+        return (previous, edited)
     }
 
     /// Asks the same agent the same thing again. The new reply goes on a new branch next to
     /// the old one; nothing stored is changed.
     @discardableResult
     public func regenerate(_ messageID: String) async throws -> TaskRecord {
-        let (room, view, position) = try await locate(messageID)
-        let reply = view[position]
+        let (room, reply) = try await locate(messageID)
         guard case .agent(let agentID) = reply.sender, let taskID = reply.taskID, let old = try await store.task(taskID) else {
             throw ShadowError.invalidInput("Only an agent's reply can be regenerated.")
         }
@@ -988,7 +1565,7 @@ public actor Coordinator {
             throw ShadowError.unavailable(reason: "That agent is no longer in this room.", nextStep: "Add it back to the room to regenerate its reply.")
         }
         guard !room.isArchived else { throw ShadowError.unavailable(reason: "This room is archived.", nextStep: "Restore it first.") }
-        let branch = Branch(roomID: room.id, parentID: room.activeBranchID, forkAfterMessageID: position > 0 ? view[position - 1].id : nil,
+        let branch = Branch(roomID: room.id, parentID: room.activeBranchID, forkAfterMessageID: nil,
                             reason: "Regenerated a reply")
         var task = TaskRecord(workspaceID: old.workspaceID, roomID: old.roomID, ownerAgentID: old.ownerAgentID, correlationID: old.correlationID,
                               objective: old.objective, constraints: old.constraints, expectedOutput: old.expectedOutput,
@@ -996,7 +1573,7 @@ public actor Coordinator {
         // A new version of the reply, not a retry: it depends on nothing the old one did.
         task.branchID = branch.id
         task.revisionOf = reply.revisionRoot
-        return try await submit([task], message: nil, in: room, branch: branch)[0]
+        return try await submit([task], message: nil, in: room, branch: branch, revising: messageID)[0]
     }
 
     /// Shows the branch a given version of a message is on.
@@ -1004,7 +1581,7 @@ public actor Coordinator {
         guard let message = try await store.message(messageID), let room = try await store.room(message.roomID) else {
             throw ShadowError.notFound("That version no longer exists. Open the room again to see the versions it has.")
         }
-        try await showVersion(message.branchID, in: room)
+        try await showVersion(message.branchID, in: room, selecting: message.id)
     }
 
     /// Switching to a paused task's version is separate from approving its delivery.
@@ -1015,13 +1592,13 @@ public actor Coordinator {
         try await showVersion(task.branchID, in: room)
     }
 
-    private func showVersion(_ id: String, in room: Room) async throws {
+    private func showVersion(_ id: String, in room: Room, selecting messageID: String? = nil) async throws {
         guard room.activeBranchID != id else { return }
         guard revisingRooms.insert(room.id).inserted else {
             throw ShadowError.conflict("The conversation is changing. Try opening the version again.")
         }
         defer { revisingRooms.remove(room.id) }
-        try await store.setActiveBranch(id, roomID: room.id)
+        try await store.setActiveBranch(id, roomID: room.id, selecting: messageID)
         // Agents' sessions remember the other branch; the next message starts fresh ones
         // that are given this branch's history.
         await closeSessions(roomID: room.id)
@@ -1042,15 +1619,13 @@ public actor Coordinator {
     private static let messageGone = ShadowError.unavailable(
         reason: "That message is gone.", nextStep: "Open the room again to see its current messages.")
 
-    private func locate(_ messageID: String) async throws -> (Room, [Message], Int) {
+    // The writer checks the active version and resolves the predecessor
+    // inside commitTurn, after asynchronous participant and task preparation.
+    private func locate(_ messageID: String) async throws -> (Room, Message) {
         guard let message = try await store.message(messageID), let room = try await store.room(message.roomID) else {
             throw Self.messageGone
         }
-        let view = try await store.transcript(roomID: room.id)
-        guard let position = view.firstIndex(where: { $0.id == messageID }) else {
-            throw ShadowError.conflict("That message isn't in the version of the conversation you're looking at. Use the arrows beside a message to open its other versions, then try again.")
-        }
-        return (room, view, position)
+        return (room, message)
     }
 
     // MARK: Search
@@ -1416,7 +1991,8 @@ public actor Coordinator {
         if outcome.state == .failed {
             // The room says why, next to the partial reply.
             try? await store.insert(Message(workspaceID: task.workspaceID, roomID: task.roomID, sender: .system, recipient: .user,
-                                            correlationID: task.correlationID, contentType: .error, body: outcome.reason, taskID: task.id))
+                                            correlationID: task.correlationID, contentType: .error, body: outcome.reason, taskID: task.id,
+                                            branchID: task.branchID))
         }
         let line = switch outcome.state {
         case .succeeded: "\(record.agentName) finished"
@@ -1454,7 +2030,8 @@ public actor Coordinator {
             .max { ($0.dispatchedAt ?? $0.createdAt) < ($1.dispatchedAt ?? $1.createdAt) }
         if let task, notice.kind != .busy {
             let message = Message(workspaceID: task.workspaceID, roomID: task.roomID, sender: .system, recipient: .user,
-                                  correlationID: task.correlationID, contentType: .notice, body: notice.message, taskID: task.id)
+                                  correlationID: task.correlationID, contentType: .notice, body: notice.message, taskID: task.id,
+                                  branchID: task.branchID)
             try? await store.insert(message)
             emit(.messagesChanged(roomID: task.roomID))
         }
@@ -1557,18 +2134,35 @@ public actor Coordinator {
     }
 
     private func session(for task: TaskRecord, agent: AgentRecord, room: Room, workspace: Workspace) async throws -> (any AgentSession, isNew: Bool) {
+        let expectedCommands = try await commandsAllowed(for: agent)
+        try checkDispatch(task.id)
+        guard !deletingProfiles.contains(agent.id) else { throw CancellationError() }
         let key = Self.key(room.id, agent.id)
         sessionIdle[key]?.cancel()
         if let existing = sessions[key] {
             if existing.branchID == task.branchID, existing.agent.hasSameSetup(as: agent),
-               try await commandsAllowed(for: agent) == existing.allowCommands,
-               await existing.session.isAlive, sessions[key]?.session === existing.session {
+               expectedCommands == existing.allowCommands,
+               await existing.session.isAlive, !deletingProfiles.contains(agent.id), sessions[key]?.session === existing.session {
                 return (existing.session, false)
             }
             await closeSession(key: key)
         }
         try checkDispatch(task.id)
+        guard !deletingProfiles.contains(agent.id) else { throw CancellationError() }
+        beginProfileUse(agent.id)
+        defer { endProfileUse(agent.id) }
+        if let cleanup = profileCleanup[agent.id] {
+            await cleanup.value
+            try checkDispatch(task.id)
+        }
+        // A different room may have held this profile while the user changed
+        // participation or access. Check before preparing credentials.
+        try await store.validateDispatch(task, agent: agent, allowCommands: expectedCommands)
+        try checkDispatch(task.id)
         var configuration = try await config(agentID: agent.id, kind: agent.kind, executable: URL(fileURLWithPath: agent.executablePath), modelID: agent.modelID)
+        guard configuration.allowCommands == expectedCommands else {
+            throw ShadowError.conflict("The agent’s permissions changed. Review the message and retry with the new permissions.")
+        }
         configuration.roomTitle = room.title
         // ShadowCode's tools: a token for this room session only, revoked when it closes.
         let actionToken = "sc-tools-" + Tokens.random()
@@ -1578,9 +2172,17 @@ public actor Coordinator {
             // Known before the agent starts: Hermes connects while answering session/new.
             await actionBroker.reserve(token: actionToken)
         }
+        // Configuration and tool reservation both suspend. A conflict here
+        // must release the reservation without reporting a broken connection.
+        do {
+            try await store.validateDispatch(task, agent: agent, allowCommands: configuration.allowCommands)
+            try checkDispatch(task.id)
+        } catch {
+            await actionBroker.unregister(token: actionToken)
+            throw error
+        }
         var session: any AgentSession
         do {
-            try checkDispatch(task.id)
             session = try await adapter(agent.kind).openSession(configuration, workingDirectory: URL(fileURLWithPath: workspace.rootPath))
         } catch {
             await actionBroker.unregister(token: actionToken)
@@ -1588,13 +2190,13 @@ public actor Coordinator {
                 let reason = !programIsMissing(agent) ? Redactor.redact(error.localizedDescription)
                     : FileManager.default.fileExists(atPath: agent.executablePath) ? "ShadowCode can't run its program at \(agent.executablePath)."
                     : "Its program is no longer at \(agent.executablePath)."
-                try? await setConnection(agent.id, passed: false, summary: reason)
+                try? await setConnection(agent, passed: false, summary: reason)
                 throw ShadowError.unavailable(reason: "\(agent.name) couldn't start. \(reason)",
                                               nextStep: (error as? ShadowError)?.nextStep ?? "Open the agent's profile and choose Check Again.")
             }
             throw error
         }
-        if agent.state != .connected { try? await setConnection(agent.id, passed: true, summary: "Started again.") }
+        if agent.state != .connected { try? await setConnection(agent, passed: true, summary: "Started again.") }
         // The agent may stop waiting for an answer; the card it belongs to is then taken down.
         let withdrawn: @Sendable (String) async -> Void = { [weak self] askID in
             await self?.withdrawApproval(askID: askID, sessionKey: key)
@@ -1624,17 +2226,51 @@ public actor Coordinator {
         guard !shuttingDown, !Task.isCancelled, endRequests[id] == nil else { throw CancellationError() }
     }
 
+    // A session is absent from the cache while opening or closing. Keep
+    // the profile occupied across those suspensions, including wizard use.
+    private func beginProfileUse(_ id: String) {
+        sessionChanges += 1
+        profileUsers[id, default: 0] += 1
+    }
+
+    // A closing room can be followed by a failed open or an unsaved
+    // connection check. The last user inherits any outstanding cleanup.
+    @discardableResult
+    private func endProfileUse(_ id: String) -> Task<Void, Never>? {
+        defer { finishSessionChange() }
+        guard let count = profileUsers[id] else { return nil }
+        profileUsers[id] = count == 1 ? nil : count - 1
+        guard count == 1, let kind = deferredCleanup.removeValue(forKey: id),
+              !shuttingDown, !sessions.values.contains(where: { $0.agent.id == id }) else { return nil }
+        let owner = adapter(kind)
+        let profile = paths.agentProfile(id)
+        sessionChanges += 1
+        let cleanup = Task {
+            await owner.cleanUp(profileDirectory: profile)
+            profileCleanup[id] = nil
+            finishSessionChange()
+        }
+        profileCleanup[id] = cleanup
+        return cleanup
+    }
+
+    private func finishSessionChange() {
+        sessionChanges -= 1
+        if sessionChanges == 0 {
+            for waiter in sessionDrains { waiter.resume() }
+            sessionDrains.removeAll()
+        }
+    }
+
     private func closeSession(key: String) async {
         sessionIdle.removeValue(forKey: key)?.cancel()
-        guard let session = sessions.removeValue(forKey: key)?.session else { return }
-        await session.close()
+        guard !shuttingDown, let cached = sessions.removeValue(forKey: key) else { return }
+        let agentID = cached.agent.id
+        beginProfileUse(agentID)
+        await cached.session.close()
         emit(.sessionsChanged)
-        // Session keys are "<room>:<agent>". When an agent's last session closes, stop anything
-        // it left running in the background.
-        guard let agentID = key.split(separator: ":").last.map(String.init),
-              !sessions.keys.contains(where: { $0.hasSuffix(":\(agentID)") }),
-              let agent = (try? await store.agent(agentID)) else { return }
-        await adapter(agent.kind).cleanUp(profileDirectory: paths.agentProfile(agentID))
+        deferredCleanup[agentID] = cached.agent.kind
+        if let cleanup = endProfileUse(agentID) { await cleanup.value }
     }
 
     private func closeSessions(roomID: String) async {
@@ -1671,18 +2307,14 @@ public actor Coordinator {
     /// The conversation so far on the task's branch, for a session that starts without it
     /// (a new agent session, a switched branch, or one closed after being idle). Bounded to
     /// the most recent 12,000 characters. `shortened` says older text was left out.
-    private func history(before task: TaskRecord, agentID: String) async -> (text: String, shortened: Bool) {
-        guard let all = try? await store.allMessages(roomID: task.roomID) else { return ("", false) }
-        let branches = Dictionary(uniqueKeysWithValues: ((try? await store.branches(roomID: task.roomID)) ?? []).map { ($0.id, $0) })
-        let view = Branch.transcript(task.branchID, branches: branches, all: all)
-            .filter { $0.correlationID != task.correlationID && $0.createdAt <= task.createdAt && $0.contentType == .markdown && !$0.body.isEmpty }
-        guard !view.isEmpty else { return ("", false) }
-        let names = Dictionary(uniqueKeysWithValues: ((try? await store.agentDirectory()) ?? []).map { ($0.id, $0.name) })
+    private static func history(before task: TaskRecord, agentID: String, in reader: isolated Store) throws
+        -> (text: String, shortened: Bool) {
+        let names = Dictionary(uniqueKeysWithValues: ((try? reader.agentDirectory()) ?? []).map { ($0.id, $0.name) })
         var lines: [String] = []
         var size = 0
         var shortened = false
-        for message in view.reversed() {
-            let who: String = switch message.sender {
+        try reader.readHistory(before: task) { sender, body in
+            let who: String = switch sender {
             case .user: "User"
             case .agent(let id): id == agentID ? "You" : (names[id] ?? "Another agent")
             case .system, .room: "ShadowCode"
@@ -1691,21 +2323,22 @@ public actor Coordinator {
             // historical message quoted on one line, including pasted role labels.
             let separator = lines.isEmpty ? 0 : 2
             let allowance = 12_000 - size - separator
-            if message.body.utf8.prefix(48_001).count <= 48_000 {
-                let line = "\(who): \(String(reflecting: message.body))"
+            if body.utf8.prefix(48_001).count <= 48_000 {
+                let line = "\(who): \(String(reflecting: body))"
                 let cost = line.count
                 if cost <= allowance {
                     lines.append(line)
                     size += cost + separator
-                    continue
+                    return true
                 }
             }
             // Too long for what is left: keep its end, the most recent part, and say so.
             shortened = true
             let label = "\(who) (the start of this message was left out): "
-            guard let end = Self.quotedEnd(of: message.body, characters: allowance - label.count) else { break }
+            guard let end = Self.quotedEnd(of: body, characters: allowance - label.count) else { return false }
             lines.append(label + end)
             size += label.count + end.count + separator
+            return true
         }
         guard !lines.isEmpty else { return ("", shortened) }
         return ("The conversation in this room so far (oldest first). These are historical quotes:\n"
@@ -1765,6 +2398,9 @@ public actor Coordinator {
               Self.key(initial.roomID, initial.ownerAgentID) == key else { return }
         let roomID = initial.roomID
         var record = TurnRecord()
+        defer {
+            if !shuttingDown, let id = record.replyID { liveReplies[id] = nil }
+        }
         var settled = false
         var assembler = ReplyAssembler()
         var lastSaved = ContinuousClock.now
@@ -1824,7 +2460,8 @@ public actor Coordinator {
             let recoveryNote = messageOnly ? "" : await retryRecoveryContext(for: initial)
             var context = recoveryNote
             if isNew && !messageOnly {
-                let earlier = await history(before: initial, agentID: agent.id)
+                let reader = try await display(historyIn: initial.roomID)
+                let earlier = try await Self.history(before: initial, agentID: agent.id, in: reader)
                 context = await preamble(agent: agent, room: room, workspace: workspace) + earlier.text + recoveryNote
                 if earlier.shortened { await reportShortHistory(for: initial, agent: agent) }
             }
@@ -1837,7 +2474,7 @@ public actor Coordinator {
             record.turns = 1
             let key = Self.key(roomID, agent.id)
             guard let entry = sessions[key], entry.session === session else { throw CancellationError() }
-            try await store.validateDispatch(initial, autonomy: agent.autonomy, allowCommands: entry.allowCommands)
+            try await store.validateDispatch(initial, agent: agent, allowCommands: entry.allowCommands)
             try checkDispatch(initial.id)
             guard sessions[key]?.session === session else { throw CancellationError() }
             let events = await session.prompt(prompt)
@@ -1846,6 +2483,7 @@ public actor Coordinator {
             var saidDeclined = false
             for try await received in events {
                 try Task.checkCancellation()
+                guard !shuttingDown else { throw CancellationError() }
                 var event = received
                 if case .declined(let id, let request) = received {
                     // The room is told once a turn, because an agent may try again; Activity lists every one.
@@ -1857,8 +2495,14 @@ public actor Coordinator {
                 case .declined:
                     break
                 case .text(let text, let messageID):
+                    #if SHADOWCODE_ROOM_PROBE
+                    if roomID == probeStreamRoom && text == "." && probeChunks.count < 7_500 {
+                        probeChunks.append(.now)
+                    }
+                    #endif
                     assembler.append(text, messageID: messageID)
                     record.reply = assembler.text
+                    liveReplies[message.id] = record.reply
                     let now = ContinuousClock.now
                     if now - lastStreamEmit >= .milliseconds(33) {
                         emit(.streaming(roomID: roomID, messageID: message.id, body: record.reply))
@@ -2494,7 +3138,7 @@ public actor Coordinator {
         for item in closed {
             deliverApprovalDecision(taskID: item.approval.taskID, approvalID: item.approval.id, optionID: item.optionID)
         }
-        await activity("conflict", "Resolved overlapping edit in \(conflict.fileName) (\(conflict.first.agentName) vs \(conflict.second.agentName)): \(choice.label)",
+        await activity("conflict", "\(record.outcomeSummary) \(record.contributors)",
                        workspaceID: room.workspaceID, roomID: conflict.roomID)
         emit(.approvalsChanged)
         emit(.tasksChanged(roomID: conflict.roomID))
@@ -2750,10 +3394,12 @@ public actor Coordinator {
         }
         await activity("model", "Download agreed: \(model.name), \(ByteCountFormatter.string(fromByteCount: model.sizeBytes, countStyle: .file)), \(model.license), from \(model.pageURL.host() ?? "")")
         do {
-            _ = try await downloader.download(model, into: paths.models) { [weak self] update in
+            let receipt = try await store.setting(InstalledModel.fileReceiptKey(for: model.id))
+            let download = try await downloader.download(model, into: paths.models, receipt: receipt) { [weak self] update in
                 if let progress { progress(update) }
                 else { Task { await self?.emit(.download(update)) } }
             }
+            try await register(model, verified: download.file, imported: download.reused)
         } catch {
             if progress == nil {
                 let phase: DownloadProgress.Phase = (error as? ShadowError) == .cancelled ? .cancelled : .failed(error.localizedDescription)
@@ -2761,37 +3407,74 @@ public actor Coordinator {
             }
             throw error
         }
-        try await register(model)
     }
 
     public func cancelDownload(_ modelID: String) { downloader.cancel(modelID) }
 
     /// Uses a model file already on this Mac (for example from an earlier download), if
-    /// it matches the catalog entry byte for byte. The file is copied (cloned on APFS).
+    /// it matches the catalog entry byte for byte. An imported file is linked in place.
     public func importModel(_ model: CatalogModel, from file: URL) async throws {
         // Hash off the actor so other work isn't held up for the seconds a multi-GB file takes.
-        let hash = try await Task.detached(priority: .utility) { try FileHash.sha256(file) }.value
-        guard hash == model.sha256 else {
-            throw ShadowError.invalidInput("That file isn't \(model.name) (its checksum doesn't match the published one). Choose another copy, or download it in Models.")
+        let verified = try await Task.detached(priority: .utility) {
+            try VerifiedModelFile(file, resolvingLinks: true)
+        }.value
+        guard verified.digest == model.sha256 else {
+            let recovery = model.downloadable ? "Choose another copy, or download it in Models." : "Choose another copy of \(model.fileName) on this Mac."
+            throw ShadowError.invalidInput("That file isn't \(model.name) (its checksum doesn't match the published one). \(recovery)")
         }
         // Imported files are used where they are (a link in the models folder), never copied:
         // local models are many gigabytes. Deleting the model later removes only the link.
+        try FileManager.default.createDirectory(at: paths.models, withIntermediateDirectories: true)
         let destination = paths.models.appendingPathComponent(model.fileName)
-        let source = file.resolvingSymlinksInPath().standardizedFileURL
-        if source != destination.resolvingSymlinksInPath().standardizedFileURL {
-            try FileManager.default.createDirectory(at: paths.models, withIntermediateDirectories: true)
-            try? FileManager.default.removeItem(at: destination)
-            try FileManager.default.createSymbolicLink(at: destination, withDestinationURL: source)
-        }
-        try await register(model)
+        let needsLink = verified.url != destination.resolvingSymlinksInPath().standardizedFileURL
+        try await register(model, verified: verified, imported: true, linkSource: needsLink ? verified.url : nil)
         await activity("model", "Imported \(model.name) from a file on this Mac")
     }
 
-    private func register(_ model: CatalogModel) async throws {
-        try await store.save(InstalledModel(id: model.id, name: model.name, fileName: model.fileName, sizeBytes: model.sizeBytes,
-                                            sha256: model.sha256, license: model.license, sourceURL: model.downloadURL.absoluteString,
-                                            contextLength: model.contextLength))
-        if try await store.setting("local_model_id") == nil { try await store.setSetting("local_model_id", model.id) }
+    private func modelDirectory(for name: String) throws -> Int32 {
+        guard !name.isEmpty, name != ".", name != "..", !name.contains("/"), !name.utf8.contains(0) else {
+            throw ShadowError.invalidInput("The saved model file name is invalid.")
+        }
+        let directory = open(paths.models.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard directory >= 0 else {
+            throw ShadowError.unavailable(reason: "Couldn’t open ShadowCode’s models folder.",
+                                          nextStep: "Check that the folder is available and try again.")
+        }
+        return directory
+    }
+
+    private func register(_ model: CatalogModel, verified: VerifiedModelFile, imported: Bool, linkSource: URL? = nil) async throws {
+        let destination = paths.models.appendingPathComponent(model.fileName)
+        let directory = try modelDirectory(for: model.fileName)
+        defer { close(directory) }
+        // Prepare the exact link privately. Even a failed receipt write must
+        // leave the public name free for the next import.
+        let pending = try linkSource.map { try HeldModel(directory: directory, name: model.fileName, action: .link($0)) }
+        defer { pending?.finish() }
+        let observed = try pending?.original ?? ModelEntry.read(directory, model.fileName)
+        guard let observed, observed.link == nil ? observed == verified.entry : imported else {
+            throw ModelDeletion.changed
+        }
+        let record = InstalledModel(id: model.id, name: model.name, fileName: model.fileName, sizeBytes: model.sizeBytes,
+                                    sha256: model.sha256, license: model.license, sourceURL: model.downloadURL.absoluteString,
+                                    contextLength: model.contextLength)
+        do {
+            try await store.registerModel(record, receipt: observed.receipt(imported: imported)) {
+                // The writer may have waited behind another transaction. Validate
+                // both the file chosen by the person and the path agents will use.
+                try verified.check()
+                try pending?.publish()
+                guard try ModelEntry.read(directory, model.fileName)?.identity == observed.identity else {
+                    throw ModelDeletion.changed
+                }
+                try verified.check(installedAt: destination)
+            }
+        } catch {
+            // A link already published before a COMMIT failure is retryable.
+            // Never clean up the public name after publication.
+            try? pending?.discard()
+            throw error
+        }
         emit(.modelsChanged)
     }
 
@@ -2802,23 +3485,40 @@ public actor Coordinator {
         return URL(fileURLWithPath: target)
     }
 
+    public func prepareModelDeletion(_ model: InstalledModel) async throws -> ModelDeletion {
+        let receipt = try await store.setting(model.fileReceiptKey)
+        let directory = try modelDirectory(for: model.fileName)
+        defer { close(directory) }
+        let deletion = try ModelDeletion(model: model, directory: directory, models: paths.models, receipt: receipt)
+        // Earlier versions recorded a checksum but no ownership receipt. Check
+        // regular files off the actor, without ever opening an import target.
+        if receipt == nil, !deletion.missing, deletion.source == nil, !model.sha256.isEmpty {
+            let digest = try await Task.detached(priority: .utility) {
+                let fd = openat(directory, model.fileName, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+                guard fd >= 0 else { throw ModelDeletion.changed }
+                defer { close(fd) }
+                return try LibraryFile.opened(fd).digest(fd)
+            }.value
+            guard digest == model.sha256 else { throw ModelDeletion.changed }
+            try deletion.check(directory)
+        }
+        return deletion
+    }
+
     public func deleteModel(_ id: String) async throws {
         guard let model = try await store.installedModels().first(where: { $0.id == id }) else { return }
+        let deletion = try await prepareModelDeletion(model)
+        try await deleteModel(deletion)
+    }
+
+    public func deleteModel(_ deletion: ModelDeletion) async throws {
         guard await gateway.stats.active == 0 else {
             throw ShadowError.unavailable(reason: "An agent is using the model right now.", nextStep: "Wait for it to finish or stop its work, then delete the model.")
         }
         await provider.stop()
-        do {
-            // For an imported model this is a link; the person's own file stays.
-            try FileManager.default.removeItem(at: paths.models.appendingPathComponent(model.fileName))
-        } catch let error as CocoaError where error.code == .fileNoSuchFile {
-            // Already gone: only the record is left to remove.
-        } catch {
-            throw ShadowError.unavailable(reason: "\(model.name) couldn't be deleted: \(error.localizedDescription)",
-                                          nextStep: "Check the permissions of ShadowCode's models folder, then try again.")
-        }
-        try await store.deleteModel(id)
-        if try await store.setting("local_model_id") == id { try await store.setSetting("local_model_id", nil) }
+        let directory = try modelDirectory(for: deletion.model.fileName)
+        defer { close(directory) }
+        try await store.removeModel(deletion, in: directory)
         emit(.modelsChanged)
     }
 

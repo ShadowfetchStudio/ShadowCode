@@ -19,7 +19,35 @@ import Testing
 struct SnapshotTests {
     static let sizes: [(name: String, size: CGSize)] = [("default", CGSize(width: 1180, height: 760)), ("compact", CGSize(width: 820, height: 560))]
 
-    func render(_ view: some View, model: AppModel, size: CGSize, dark: Bool, to url: URL) async throws -> Bool {
+    static func verifySetupFooter(in hosting: NSView, window: NSWindow, height: CGFloat) throws {
+        let controls = ScreenText.elements(in: hosting, role: .button)
+        let skip = try #require(controls.first { $0.words == "Skip Setup" })
+        // When a selected agent is unavailable, the final action names the
+        // roster that will open. A folder chooser adds the ellipsis.
+        let actions: Set<String> = [
+            "Get Started", "Continue", "Continue Without Agents", "Continue Without a Model",
+            "Continue While Downloading", "Open First Room", "Choose Project Folder…",
+            "Open Empty Room", "Open Empty Room…",
+            "Open With Connected Agents Only", "Open With Connected Agents Only…"
+        ]
+        let primary = try #require(controls.first { actions.contains($0.words) },
+                                   "Missing primary setup action beside Skip Setup")
+        let frame = window.convertToScreen(hosting.convert(hosting.bounds, to: nil))
+        let sheet = frame.insetBy(dx: max(0, (frame.width - 760) / 2), dy: max(0, (frame.height - height) / 2))
+        var buttons = [skip, primary]
+        if primary.words != "Get Started" {
+            buttons.append(try #require(controls.first { $0.words == "Back" }))
+        }
+        for button in buttons {
+            #expect(!button.frame.isEmpty && sheet.contains(button.frame), "Clipped setup action: \(button.words)")
+        }
+    }
+
+    func render(_ view: some View, model: AppModel, size: CGSize, dark: Bool, to url: URL, setupPage: Bool = false) async throws -> Bool {
+        // These sheets are hosted directly, without RootView's geometry observer.
+        if setupPage { model.windowHeight = size.height }
+        AppExitProbe.mark("render-enter \(url.lastPathComponent)")
+        defer { AppExitProbe.mark("render-return") }
         let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)!
         // Dynamic colors resolve against the app's and the drawing appearance as well.
         NSApplication.shared.appearance = appearance
@@ -39,6 +67,7 @@ struct SnapshotTests {
         window.backgroundColor = .windowBackgroundColor
         window.contentView = hosting
         hosting.frame = CGRect(origin: .zero, size: size)
+        AppExitProbe.mark("render-order")
         window.orderBack(nil)
         defer { window.orderOut(nil) }
         for _ in 0..<8 {
@@ -47,6 +76,8 @@ struct SnapshotTests {
             // Suspend rather than run the loop here, so views can finish their own loading.
             try await Task.sleep(for: .milliseconds(100))
         }
+        if setupPage { try Self.verifySetupFooter(in: hosting, window: window, height: model.sheetHeight(680)) }
+        AppExitProbe.mark("render-bitmap")
         guard let bitmap = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else { return false }
         appearance.performAsCurrentDrawingAppearance {
             if let ctx = NSGraphicsContext(bitmapImageRep: bitmap) {
@@ -59,6 +90,7 @@ struct SnapshotTests {
             hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
         }
         guard let png = bitmap.representation(using: .png, properties: [:]) else { return false }
+        AppExitProbe.mark("render-write")
         try png.write(to: url)
         window.contentView = nil
         return true
@@ -90,6 +122,7 @@ struct SnapshotTests {
     }
 
     @Test func mainInterfacesInLightAndDark() async throws {
+        _ = try appTestScratch.get() // Register the exit observer even when only this test runs.
         // Another stamp draws other controls than customers see. Stop before writing an image.
         let wanted = try Self.appSDK()
         try #require(Self.runnerSDK() == wanted, "Run scripts/shots.sh, which draws with the app's control style.")
@@ -124,7 +157,10 @@ struct SnapshotTests {
             for (sizeName, size) in sizes {
                 for dark in [false, true] {
                     let file = folder.appendingPathComponent("\(name)-\(sizeName)-\(dark ? "dark" : "light").png")
-                    if try await render(view, model: app ?? model, size: size, dark: dark, to: file) { written.append(file.lastPathComponent) }
+                    if try await render(view, model: app ?? model, size: size, dark: dark, to: file,
+                                        setupPage: name.hasPrefix("setup-")) {
+                        written.append(file.lastPathComponent)
+                    }
                 }
             }
         }

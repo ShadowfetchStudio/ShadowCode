@@ -135,11 +135,13 @@ private struct LogSearch: ViewModifier {
 struct OpenTaskVersionButton: View {
     @Environment(AppModel.self) private var model
     let task: TaskRecord
+    var position: Int? = nil
 
     var body: some View {
+        let subject = position.map { "task \($0), \(task.objective)" } ?? task.objective
         Button("Open Version") { model.openVersion(task) }
             .help("Review the version this task belongs to before sending it.")
-            .accessibilityLabel("Open conversation version for \(task.objective)")
+            .accessibilityLabel("Open conversation version for \(subject)")
             .accessibilityHint("Switches versions without sending anything")
     }
 }
@@ -147,6 +149,7 @@ struct OpenTaskVersionButton: View {
 /// A task with its agent, room, real state, agent-reported progress and what you can do.
 struct ActivityTaskRow: View {
     @Environment(AppModel.self) private var model
+    @State private var pendingRetry: RepeatRequest?
     let task: TaskRecord
 
     var agentName: String { model.agent(task.ownerAgentID)?.name ?? "Removed agent" }
@@ -177,6 +180,7 @@ struct ActivityTaskRow: View {
         }
         .padding(.vertical, 4)
         .contextMenu { contextActions }
+        .confirmGrokBotRepeat($pendingRetry, model: model)
     }
 
     @ViewBuilder
@@ -202,24 +206,26 @@ struct ActivityTaskRow: View {
 
     @ViewBuilder
     var actions: some View {
-        HStack(spacing: 8) {
-            let elsewhere = model.onOtherVersion(task)
-            if elsewhere { OpenTaskVersionButton(task: task) }
-            else { Button("Open Room") { model.selection = .room(task.roomID) } }
-            switch task.state {
-            case .queued:
-                Button("Pause") { model.pause(task) }
-                Button("Cancel") { model.stop(task) }
-            case .paused:
-                if !elsewhere { Button("Resume") { model.resume(task) } }
-                Button("Cancel") { model.stop(task) }
-            case .running, .awaitingApproval:
-                Button("Stop") { model.stop(task) }
-            case .failed, .cancelled:
-                if !elsewhere { Button("Retry") { model.retry(task) } }
-                if task.needsAttention { Button("Dismiss") { model.dismissAttention(task) } }
-            case .succeeded:
-                EmptyView()
+        if model.rooms.contains(where: { $0.id == task.roomID }) {
+            HStack(spacing: 8) {
+                let elsewhere = model.onOtherVersion(task)
+                if elsewhere { OpenTaskVersionButton(task: task) }
+                else { Button("Open Room") { model.selection = .room(task.roomID) } }
+                switch task.state {
+                case .queued:
+                    Button("Pause") { model.pause(task) }
+                    Button("Cancel") { model.stop(task) }
+                case .paused:
+                    if !elsewhere { Button("Resume") { model.resume(task) } }
+                    Button("Cancel") { model.stop(task) }
+                case .running, .awaitingApproval:
+                    Button("Stop") { model.stop(task) }
+                case .failed, .cancelled:
+                    if !elsewhere { RepeatRequestButton(request: .retry(task), pending: $pendingRetry) }
+                    if task.needsAttention { Button("Dismiss") { model.dismissAttention(task) } }
+                case .succeeded:
+                    EmptyView()
+                }
             }
         }
     }
@@ -355,7 +361,8 @@ struct MemoryView: View {
     private var filter: String { model.memoryFilter }
     @State private var search = ""
     @State private var editing: MemoryRecord?
-    @State private var inspecting: MemoryRecord?
+    private struct Inspection: Identifiable { let id: String }
+    @State private var inspecting: Inspection?
     @State private var deleting: MemoryRecord?
 
     enum Filter: String, CaseIterable, Identifiable {
@@ -380,6 +387,12 @@ struct MemoryView: View {
     }
 
     var awaiting: Int { model.memories.filter { $0.reviewState == .needsReview }.count }
+
+    /// Wait for the palette to close and the destination project to load before
+    /// opening Details. The filtered list behind the sheet stays as the user left it.
+    private var searchDestination: String? {
+        model.memoriesLoaded && !model.showCommandPalette ? model.memorySearchID : nil
+    }
 
     var body: some View {
         Group {
@@ -408,7 +421,7 @@ struct MemoryView: View {
             } else {
                 List {
                     ForEach(records) { record in
-                        MemoryRow(record: record, inspect: { inspecting = record })
+                        MemoryRow(record: record, inspect: { inspecting = Inspection(id: record.id) })
                             .contextMenu { menu(record) }
                     }
                 }
@@ -450,6 +463,11 @@ struct MemoryView: View {
             ToolbarItem { Button { newRecord() } label: { Label("New Memory", systemImage: "plus") }.disabled(model.memoryWorkspace == nil) }
         }
         .sheet(item: $editing) { record in MemoryEditor(record: record) }
+        .onChange(of: searchDestination, initial: true) { _, id in
+            guard let id, id == searchDestination else { return }
+            model.memorySearchID = nil
+            inspecting = Inspection(id: id)
+        }
         .sheet(item: $inspecting) { record in MemoryDetailSheet(recordID: record.id) }
         .confirmationDialog(deleting.map { "Delete “\($0.title)”?" } ?? "", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                             titleVisibility: .visible) {
@@ -467,7 +485,7 @@ struct MemoryView: View {
 
     @ViewBuilder
     func menu(_ record: MemoryRecord) -> some View {
-        Button("Details…") { inspecting = record }
+        Button("Details…") { inspecting = Inspection(id: record.id) }
         Button("Edit…") { editing = record }
         if record.reviewState != .reviewed { Button("Approve") { model.reviewMemory(record, approve: true) } }
         if record.reviewState != .rejected { Button("Reject") { model.reviewMemory(record, approve: false) } }

@@ -259,6 +259,39 @@ import Testing
         return counts.keys.map { contrast($0, fill) }.max()
     }
 
+    // MARK: Conflict resolution
+
+    @Test(arguments: [false, true], [false, true])
+    func conflictOutcomeAndAuthorsReadInTheInspector(dark: Bool, increased: Bool) async throws {
+        let app = try await InterfaceFixture(agents: ["Ada", "Bo"])
+        do {
+            let room = try await app.room("Edits")
+            app.model.selection = .room(room.id)
+            await app.model.loadRoom(room.id)
+            let result = ResolvedEditConflict(conflictID: "edit", roomID: room.id, path: "/x/notes.md",
+                                              firstAgentName: "Ada", secondAgentName: "Bo", choice: .keepFirst,
+                                              beforeResolutionText: "Old", afterResolutionText: "New")
+            app.model.lastConflictResolution = result
+            let view = HostedView(InspectorView().background(Color(nsColor: .windowBackgroundColor)),
+                                  model: app.model, size: CGSize(width: 292, height: 560),
+                                  dark: dark, increasedContrast: increased)
+            defer { view.close() }
+            await view.settle()
+            let elements = await view.elements()
+            let pixels = Pixels(try #require(view.bitmap.cgImage))
+            for name in [result.outcome, result.contributors, "Resolved overlap", "Tasks", "Changed files", "Permissions"] {
+                let element = try #require(elements.last { $0.label == name || $0.value == name }, "Inspector text for \(name)")
+                let ratio = try #require(Self.ratio(at: element, in: view, pixels) { _ in true })
+                print("Conflict contrast \(name), dark \(dark), increased \(increased): \(ratio)")
+                #expect(ratio >= 4.5, "\(name) in inspector, dark \(dark), increased \(increased): \(ratio)")
+            }
+        } catch {
+            await app.close()
+            throw error
+        }
+        await app.close()
+    }
+
     // MARK: Links
 
     /// The strongest pixel that `isInk` accepts, against the commonest colour in the strip the
@@ -460,8 +493,8 @@ import Testing
         app.model.selection = .room(room.id)
         #expect(await eventually { app.model.currentRoom?.id == room.id })
         let view = HostedView(ComposerView(room: room).background(.background), model: app.model, size: CGSize(width: 600, height: 160), dark: dark, increasedContrast: increasedContrast)
-        let name = "Remove attachment gone.txt, missing"
-        #expect(await eventually { await view.elements().contains { $0.label == name } })
+        let name = "Remove attachment gone.txt"
+        #expect(await eventually { await view.elements().contains { $0.label == name && $0.value == "Missing" } })
         let element = try #require(await view.elements().last { $0.label == name }), pixels = Pixels(try #require(view.bitmap.cgImage))
         let ratio = try #require(Self.ratio(at: element, in: view, pixels) { Int($0[0]) - Int($0[2]) > 50 }, "“Missing” was not drawn")
         #expect(ratio >= 4.5, "dark \(dark), Increase Contrast \(increasedContrast): \(ratio)")

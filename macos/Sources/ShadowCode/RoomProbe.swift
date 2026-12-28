@@ -7,8 +7,17 @@ import ShadowCodeApp
 // Put timestamps on the coordinator side of both actor hops. The panel may
 // be waiting to draw again after all database work has already finished.
 private extension Coordinator {
-    func timedEnqueue(_ text: String, roomID: String) async throws -> (ContinuousClock.Instant, ContinuousClock.Instant) {
+    func timedEnqueue(_ text: String, roomID: String, index: Int) async throws -> (ContinuousClock.Instant, ContinuousClock.Instant) {
         let entered = ContinuousClock.now
+        if RoomTrace.enabled {
+            RoomTrace.mark("coordinator.enter", send: index, at: entered)
+            try await RoomTrace.$ordinal.withValue(index) {
+                _ = try await send(text, roomID: roomID)
+            }
+            let done = ContinuousClock.now
+            RoomTrace.mark("coordinator.done", send: index, at: done)
+            return (entered, done)
+        }
         _ = try await send(text, roomID: roomID)
         return (entered, .now)
     }
@@ -69,7 +78,12 @@ enum RoomProbe {
                 return
             }
             if mode == "verify" || mode == "resume" {
-                let tasks = try await c.tasks()
+                let all = try await c.tasks()
+                let tasks = all.filter { $0.objective != "HANG" }
+                guard all.count == tasks.count + (withStream ? 1 : 0),
+                      all.filter({ $0.objective == "HANG" }).allSatisfy({ $0.state == .cancelled }) else {
+                    throw ShadowError.conflict("Cancelled stream was replayed.")
+                }
                 let paused = tasks.filter { $0.state == .paused && $0.dispatchedAt == nil }
                 guard paused.count == count, tasks.count == count + 1,
                       tasks.filter({ $0.state == .failed && $0.dispatchedAt != nil }).count == 1,
@@ -139,6 +153,12 @@ enum RoomProbe {
                                                  correlationID: "prior", createdAt: Date(timeIntervalSince1970: Double(i)),
                                                  body: earlier(i, length: length)))
             }
+            let stream = Stream()
+            try await stream.start(c, workspace: w, agent: agent)
+            let totalTasks = count + 1 + (withStream ? 1 : 0)
+            let endTracing = try RoomWindowTrace.start()
+            defer { endTracing() }
+            RoomTrace.mark("selection")
             model.selection = .room(room.id)
             _ = try await c.send("EDIT note.txt", roomID: room.id)
             let deadline = ContinuousClock.now + .seconds(15)
@@ -146,27 +166,30 @@ enum RoomProbe {
                 guard ContinuousClock.now < deadline else { throw ShadowError.timeout("Approval missing") }
                 try await Task.sleep(for: .milliseconds(50))
             }
+            // The warm diagnostic is never part of an immediate acceptance run.
+            if warm { try await Task.sleep(for: .seconds(2)) }
+            stream.noteStart()
             var sends: [Duration] = []
             sends.reserveCapacity(count)
             var slowSends: [(Int, Duration, Duration, Duration)] = []
             let start = ContinuousClock.now
             // Include time waiting to resume on the main actor. A separate
             // sampling task distinguishes delayed UI scheduling from a slow send.
-            var lastTick = start
-            var longestGap = Duration.zero
+            let ticks = RoomProbePulse(start: start)
             let pulse = Task { @MainActor in
                 while !Task.isCancelled {
                     try await Task.sleep(for: .milliseconds(16))
-                    let now = ContinuousClock.now
-                    longestGap = max(longestGap, lastTick.duration(to: now))
-                    lastTick = now
+                    try Task.checkCancellation()
+                    ticks.tick(at: .now)
                 }
             }
             defer { pulse.cancel() }
             for i in 1...count {
+                if RoomTrace.enabled { RoomTrace.mark("main.begin", send: i) }
                 let begin = ContinuousClock.now
-                let (entered, done) = try await c.timedEnqueue("Waiting \(i)", roomID: room.id)
+                let (entered, done) = try await c.timedEnqueue("Waiting \(i)", roomID: room.id, index: i)
                 let returned = ContinuousClock.now
+                if RoomTrace.enabled { RoomTrace.mark("main.return", send: i, at: returned) }
                 let elapsed = begin.duration(to: returned)
                 sends.append(elapsed)
                 if elapsed > .milliseconds(50) {
@@ -174,10 +197,11 @@ enum RoomProbe {
                 }
             }
             let committed = ContinuousClock.now
+            stream.noteEnd()
             if environment["SHADOWCODE_PROBE_PASSIVE"] == "1" {
                 // Exercise the event listener without a manual reload masking a lost update.
                 let limit = ContinuousClock.now + .seconds(8)
-                while model.roomTasks.count != count + 1 || model.allTasks.count != count + 1 ||
+                while model.roomTasks.count != count + 1 || model.allTasks.count != totalTasks ||
                       !model.messages.contains(where: { $0.body == "Waiting \(count)" }) || model.pendingApprovals.count != 1 {
                     guard ContinuousClock.now < limit else { throw ShadowError.timeout("Stale room after queue fill") }
                     try await Task.sleep(for: .milliseconds(20))
@@ -185,13 +209,19 @@ enum RoomProbe {
             } else {
                 await model.reloadAll()
             }
-            guard model.pendingApprovals.count == 1, model.allTasks.count == count + 1,
+            guard model.pendingApprovals.count == 1, model.allTasks.count == totalTasks,
                   model.allTasks.filter({ $0.state == .queued && $0.dispatchedAt == nil }).count == count else {
                 throw ShadowError.conflict("Premature dispatch")
             }
             let ready = ContinuousClock.now
             pulse.cancel()
-            longestGap = max(longestGap, lastTick.duration(to: ready))
+            // A wake already queued on the main actor can resume during stream shutdown.
+            let longestGap = ticks.finish(at: ready)
+            RoomTrace.mark("model.settled", at: ready, count: model.roomTasks.count)
+            try checkVisible(model, roomID: room.id, count: count, history: history, length: length)
+            try saveTimings(sends)
+            try await stream.stop(c, model: model, start: start, committed: committed)
+            report("observer_drops=\(RoomTrace.observerDrops)")
             sends.sort()
             report("ready queued=\(count) approvals=1 enqueue_ms=\(Int(start.duration(to: ready) / .milliseconds(1))) settle_ms=\(Int(committed.duration(to: ready) / .milliseconds(1)))")
             report("history=\(history) p99_ms=\(sends[(count * 99 - 1) / 100] / .milliseconds(1)) max_ms=\(sends[count - 1] / .milliseconds(1)) over50=\(sends.filter { $0 > .milliseconds(50) }.count) tick_gap_ms=\(longestGap / .milliseconds(1))")
@@ -732,7 +762,11 @@ private struct FixtureAgent: AgentAdapter {
     func explanation() -> AdapterExplanation { HermesAdapter().explanation() }
     func check(_ config: ConnectionConfig) async -> HealthCheck { await ConnectionCheck.run(adapter: self, config: config) }
     func openSession(_ config: ConnectionConfig, workingDirectory: URL) async throws -> any AgentSession {
-        let spec = LaunchSpec(executable: file, environment: LaunchSpec.baseEnvironment(home: home.path),
+        var environment = LaunchSpec.baseEnvironment(home: home.path)
+        if ProcessInfo.processInfo.environment["SHADOWCODE_PROBE_STREAM"] == "1" {
+            environment["FAKE_ACP_ROOM_STREAM"] = "1"
+        }
+        let spec = LaunchSpec(executable: file, environment: environment,
                               workingDirectory: workingDirectory, grace: 1)
         return try await ACPSession.start(spec: spec, workingDirectory: workingDirectory, stderrLog: nil, knownSecrets: [])
     }

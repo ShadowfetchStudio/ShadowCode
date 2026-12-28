@@ -33,8 +33,8 @@ for some names inside the project, such as one that starts with "@", because the
 another file. When a file in the project would be replaced, the card shows its current text
 or says why it can't. An unanswered request is denied after 15 minutes unless you change
 that in Settings. Some end sooner, because the agent stops waiting: OpenClaw's file changes
-after just under 10 minutes, and Hermes's web and PDF requests after 27 seconds. A read-only agent's requests are denied
-automatically. Don't treat the project folder as a limit on what an agent can read.
+after just under 10 minutes, and Hermes's web and PDF requests after 27 seconds. ShadowCode automatically denies change requests it receives from a read-only agent.
+Commands and external routines can act independently. Configure Grok Bot in its own app. Don't treat the project folder as a limit on what an agent can read.
 
 **Commands.** What **Allow running commands** does depends on the agent. An approved
 command runs in your user account, and ShadowCode adds no sandbox.
@@ -65,16 +65,19 @@ has its own gateway key, and the model server gets a new random key at each laun
 **Keys and stored data.** Agent keys, the Grok Bot key and the T3 Code sign-in are in your
 login Keychain, in items named "ShadowCode: …". Rooms, messages, approvals and memory are
 in a database in `~/Library/Application Support/ShadowCode/`, which only your account can
-open. Up to three earlier copies can be beside it. None of them is encrypted by ShadowCode, so
-use FileVault. Known patterns for
+open. ShadowCode normally keeps three automatic copies alongside it. Older formats or
+interrupted upgrades can leave additional copies to protect a possible original. Include
+all of them when backing up or removing your data. ShadowCode does not encrypt these
+files. Use FileVault. Known patterns for
 keys and tokens are removed from logs, Activity and diagnostics. Pattern matching can miss
 a secret, so read a diagnostics file before you share it.
 
-**T3 Code.** The connection is read-only, covers the projects you choose and ends after 30
-days.
+**T3 Code.** The connection is read-only, covers the projects you choose and expires when
+the grant from T3 Code ends. Disconnect requests revocation and clears the active connection. Check any
+cleanup warning and revoke access in T3 Code if requested. Pre-upgrade copies can
+retain data from that connection.
 
-**The download.** The Mac app has a development signature and is not notarized by
-Apple. Check it against its `.sha256` file as described in the
+**The download.** The public Mac release 3.0.2 build 1249 has a Developer ID signature and a stapled Apple notarization ticket. Local test builds are not notarized and should not be distributed. Check the release ZIP against its `.sha256` file as described in the
 [README](README.md#install-on-a-mac). A checksum finds a damaged file. It does not prove
 who published it.
 
@@ -472,3 +475,7 @@ of the GTK bindings) and `unic-char-property`, `unic-char-range`,
 `unic-common`, `unic-ucd-ident` and `unic-ucd-version` (RUSTSEC-2025-0075,
 -0080, -0081, -0098, -0100, via Tauri's `urlpattern`). They have no fix to
 apply here and go away when those libraries move off them.
+
+## Mac credential storage
+
+This version uses the file-based login Keychain, with its lock state and access controls. It does not request iCloud synchronization. An accessibility attribute in an item dictionary does not establish a device-only or first-unlock guarantee on this backend. See [Apple TN3137](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains) and [kSecAttrAccessible](https://developer.apple.com/documentation/security/ksecattraccessible). Changing backends requires a tested migration for saved accounts.

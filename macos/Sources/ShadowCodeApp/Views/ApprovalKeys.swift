@@ -74,20 +74,27 @@ import SwiftUI
     }
 
     /// All of the card can be seen, or as much as fits.
-    func isInView(_ id: String) -> Bool {
-        guard let card = cards[id]?.view, card.window != nil else { return false }
-        guard let scroll = card.enclosingScrollView else { return true }
+    func isInView(_ id: String, in window: NSWindow) -> Bool {
+        guard let card = cards[id]?.view, card.window === window, !card.isHiddenOrHasHiddenAncestor,
+              !card.bounds.isEmpty else { return false }
+        // AppKit can return the clipping ancestor's entire rect in card coordinates.
+        // A full-width rect with a negative origin may expose only a sliver of this card.
+        let visible = card.visibleRect.intersection(card.bounds)
+        guard !visible.isEmpty, visible.width >= card.bounds.width - 2 else { return false }
+        guard let scroll = card.enclosingScrollView else { return visible.height >= card.bounds.height - 2 }
         var area = scroll.contentView.frame
         // The part under the toolbar is not readable.
         area.origin.y += scroll.isFlipped ? scroll.contentInsets.top : scroll.contentInsets.bottom
         area.size.height -= scroll.contentInsets.top + scroll.contentInsets.bottom
-        let seen = card.convert(area, from: scroll).intersection(card.bounds).height
+        let seen = card.convert(area, from: scroll).intersection(visible).height
         return seen >= min(card.bounds.height, area.height) - 2
     }
 }
 
 extension EnvironmentValues {
     @Entry var approvalGate: ApprovalGate?
+    /// An AppKit visibleRect cannot tell that the floating inspector obscures a card.
+    @Entry var approvalCovered = false
 }
 
 /// Tells the gate where a card is.
@@ -167,6 +174,7 @@ struct ApprovalCardPlace: NSViewRepresentable {
 /// a card in a lazy list has no view of its own while it is scrolled away.
 struct ApprovalKeys: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.approvalCovered) private var covered
     let approvals: [ApprovalRequest]
     let gate: ApprovalGate
     /// Scrolls the page to a request.
@@ -177,9 +185,14 @@ struct ApprovalKeys: View {
         // Approve is off for a change outside the project. The engine refuses every other request
         // that can only be denied, and says why.
         let outside = first?.diffs.contains { !$0.insideWorkspace } == true
-        ApprovalKeyReader(ids: approvals.map(\.id), gate: gate, approve: outside ? nil : { answer(true) }, deny: { answer(false) }) { id in
+        ApprovalKeyReader(ids: approvals.map(\.id), gate: gate, covered: covered,
+                          approve: outside ? nil : { answer(true) }, deny: { answer(false) }) { id in
+            if covered { model.inspectorVisible = false }
             reveal(id)
-            model.announcer.announceLatest("Request shown. Press again to answer it.", key: "approval-shown")
+            let hint = outside
+                ? "Request shown. This change is outside the project folder and can only be denied. Press ⌘D to deny."
+                : "Request shown. Press again to answer it."
+            model.announcer.announceLatest(hint, key: "approval-shown")
         }
         .accessibilityHidden(true)
     }
@@ -197,6 +210,7 @@ struct ApprovalKeyReader: NSViewRepresentable {
     /// The waiting requests; the keys answer the first.
     var ids: [String]
     let gate: ApprovalGate
+    let covered: Bool
     var approve: (() -> Void)?
     var deny: () -> Void
     var reveal: (String) -> Void
@@ -205,6 +219,13 @@ struct ApprovalKeyReader: NSViewRepresentable {
 
     func updateNSView(_ view: KeyView, context: Context) {
         gate.show(ids)
+        if view.covered != covered {
+            // A double-click on the close control must not reach the newly
+            // revealed card. A quick second key must not answer it either.
+            gate.hold()
+            gate.holdKeys()
+            view.covered = covered
+        }
         view.first = ids.first
         view.gate = gate
         view.approve = approve
@@ -213,6 +234,7 @@ struct ApprovalKeyReader: NSViewRepresentable {
     }
 
     final class KeyView: NSView {
+        var covered = false
         var first: String?
         weak var gate: ApprovalGate?
         var approve: (() -> Void)?
@@ -223,11 +245,12 @@ struct ApprovalKeyReader: NSViewRepresentable {
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
         override func performKeyEquivalent(with event: NSEvent) -> Bool {
-            guard let first, let gate, event.type == .keyDown,
+            guard let first, let gate, let window, window.attachedSheet == nil,
+                  event.windowNumber <= 0 || event.windowNumber == window.windowNumber, event.type == .keyDown,
                   event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command,
                   let key = event.characters?.lowercased(), key == "y" || key == "d" else { return super.performKeyEquivalent(with: event) }
             guard !event.isARepeat else { return true }
-            guard gate.isInView(first) else {
+            guard !covered && gate.isInView(first, in: window) else {
                 gate.holdKeys()
                 reveal?(first)
                 return true

@@ -37,8 +37,15 @@ impl ToolExecutor {
             (self.workspace.path.clone(), cwd.clone(), command.to_owned());
         // Fails closed (the command does not run) when the sandbox is
         // required, or the allow-list is on, and bubblewrap is unavailable.
+        let task_path = self.task_env.get("PATH").cloned();
         let prepared = tokio::task::spawn_blocking(move || {
-            crate::sandbox::prepare_shell(&workspace, &run_in, &text, &policy)
+            crate::sandbox::prepare_shell_with_path(
+                &workspace,
+                &run_in,
+                &text,
+                &policy,
+                task_path.as_deref(),
+            )
         })
         .await??;
         if let Some(warning) = &prepared.warning {

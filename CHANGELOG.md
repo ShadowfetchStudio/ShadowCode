@@ -1,5 +1,56 @@
 # Changelog
 
+## 3.0.2 build 1307 — Unreleased Mac candidate
+
+- Wait for a saved draft to load before accepting input. Retry a failed read without replacing saved text or attachments. Keep keyboard focus on the most recently requested field.
+- Keep corrected filenames from adding unintended recipients when editing a message. Ambiguous file lists now ask you to clarify the intended recipients before sending.
+- Document how to recover the program and source separately on a replacement Mac.
+
+## 3.0.2 build 1306 — Earlier review build
+
+- Include the YaRN and ggllm.cpp license texts with the Mac runtime and verify both during packaging.
+
+## 3.0.2 build 1305 — Earlier review build
+
+- Keep pinned text visible when a growing reply shifts the target above the viewport. Allow a small margin for further movement.
+
+## 3.0.2 build 1304 — Earlier review build
+
+- Correct the position of a pinned message when earlier rows finish laying out during a streaming reply. Leave newer navigation and manual scrolling alone.
+
+## 3.0.2 build 1303 — Earlier review build
+
+- Separate asynchronous palette waits from test assertions to prevent a hosted compiler error. The app and its deployment target are unchanged.
+
+## 3.0.2 build 1302 — Earlier review build
+
+- Select Xcode 26.3 for all three hosted Mac test jobs so Swift Testing can compile the recovery subprocess assertions. Print Xcode and Swift versions before building. No runtime changes.
+
+## 3.0.2 build 1301 — Earlier review build
+
+- Check the audience again if a reviewed draft would reach different agents, including after editing a plain message. Quick Chat uses the same check. Review pasted names and restored mentions before sending.
+- Keep the last streamed reply when quitting during approval. A retired session rejects late writes and the next launch can reclaim the library. Drives without exclusive locking are refused.
+- Preserve original upgrade backups and show recovery guidance when setup or an agent download fails. The command palette requires deliberate selection before stopping work.
+- Improve light appearance contrast and reduce repeated mention lookup time in long messages.
+- Avoid refreshing link handling for unchanged sections of a long streaming reply.
+- Enlarge command palette click targets, explain overlong messages in Recipients and distinguish retry status for assistive technology.
+- Include the project notice and verify the signing team, hardened runtime and secure timestamp on distribution builds.
+- Verify staged binaries against the receipt, serialize concurrent installs and preserve the previous rollback copy if the app starts during preparation or activation fails.
+
+## 3.0.2 build 1300 — Earlier review build
+
+- Room drafts save text and file references together. Recipients lets you check who will reply before you send. Setup asks before sending a Grok test message.
+- Check the warning if a library update could not save a recovery copy. Deleting a room explains when Undo ends and which work stays cancelled. The agent list identifies incomplete cleanup.
+- On the earlier desktop client, review the diagnostic preview before saving. It shows how many checks, runs and log lines the file includes.
+
+## 3.0.2 build 1275 — Earlier review build
+
+- On Mac, Undo follows elapsed time even when the system clock changes. Startup stops if a damaged log header could conceal a restored room before cleanup.
+- Backup checks reject incompatible settings constraints. Model setup checks that the selected file still matches the verified file and protects documents that appear during a download. Removal and updates also check for edits made between launches, even if the size and modification date stayed the same.
+- In the earlier desktop client, worktree attachment copies protect existing files. The editor waits for initial diagnostics within the existing edit deadline.
+
+The Mac build number comes from Git history. Production remains paused.
+
 ## 3.0.2 — 2026-12-23
 
 - On Mac, cancelling a turn keeps a late tool update out of the next turn. A pending action must still belong to the active turn before ShadowCode presents its approval or starts the work.

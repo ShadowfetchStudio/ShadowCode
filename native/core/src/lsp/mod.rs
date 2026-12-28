@@ -409,6 +409,28 @@ fn line_of(text: &str, line: usize) -> Option<&str> {
     text.lines().nth(line)
 }
 
+/// A warm read may already have sent didOpen for exactly this text. A
+/// no-op sync does not mean its diagnostics have arrived. Recheck the cache
+/// before waiting in case the publish raced the sequence snapshot.
+async fn edit_publication(
+    client: &Client,
+    uri: &str,
+    seq: u64,
+    (version, sent): (i64, bool),
+    deadline: Instant,
+) -> Option<client::Published> {
+    let matches = |p: &client::Published| p.version.is_none_or(|v| v == version);
+    if !sent && !client.pulls() {
+        if let Some(p) = client.published(uri).filter(matches) {
+            return Some(p);
+        }
+    }
+    client
+        .settle(uri, seq, Some(version), deadline, QUIET)
+        .await
+        .filter(matches)
+}
+
 /// After an edit: sync each changed file and report errors the edit
 /// introduced. `files` holds (relative path, text before the edit; None for
 /// a new file). Returns None when no changed file has a language server.
@@ -468,14 +490,12 @@ pub async fn check_edits(env: &Env, files: &[(String, Option<String>)]) -> Optio
             }
             if baseline.is_none() && Instant::now() < deadline {
                 let seq = client.seq();
-                if let Ok((version, sent)) = client.sync(&uri, language_id, before, false).await {
-                    let half = Instant::now() + (deadline - Instant::now()) / 2;
-                    baseline = if sent || client.pulls() {
-                        client.settle(&uri, seq, Some(version), half, QUIET).await
-                    } else {
-                        client.published(&uri)
-                    }
-                    .map(|p| p.items);
+                if let Ok(sync) = client.sync(&uri, language_id, before, false).await {
+                    let now = Instant::now();
+                    let half = now + deadline.saturating_duration_since(now) / 2;
+                    baseline = edit_publication(&client, &uri, seq, sync, half)
+                        .await
+                        .map(|p| p.items);
                 }
             }
         } else {
@@ -483,21 +503,14 @@ pub async fn check_edits(env: &Env, files: &[(String, Option<String>)]) -> Optio
         }
         let others_before = client.all_published();
         let seq = client.seq();
-        let (version, sent) = match client.sync(&uri, language_id, &after, true).await {
+        let sync = match client.sync(&uri, language_id, &after, true).await {
             Ok(synced) => synced,
             Err(error) => {
                 unavailable.push(json!({"path": rel, "reason": format!("{error:#}")}));
                 continue;
             }
         };
-        let published = if sent || client.pulls() {
-            client
-                .settle(&uri, seq, Some(version), deadline, QUIET)
-                .await
-        } else {
-            client.published(&uri)
-        };
-        let Some(published) = published else {
+        let Some(published) = edit_publication(&client, &uri, seq, sync, deadline).await else {
             pending.push(json!(rel));
             continue;
         };

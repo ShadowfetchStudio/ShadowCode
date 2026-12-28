@@ -41,24 +41,35 @@ public actor GrokBotSession: AgentSession {
 
     func send(objective: String) -> AsyncThrowingStream<AgentEvent, Error> {
         let (stream, continuation) = AsyncThrowingStream<AgentEvent, Error>.makeStream()
+        guard !Task.isCancelled, !closed else {
+            continuation.finish(throwing: CancellationError())
+            return stream
+        }
+        guard current == nil else {
+            continuation.finish(throwing: ShadowError.conflict("A Grok Bot task is already running in this session."))
+            return stream
+        }
         cancelled = false
-        current = Task { [weak self] in
-            guard let self else { return }
+        let worker = Task {
             do {
-                try await self.run(objective: objective, continuation: continuation)
+                try await run(objective: objective, continuation: continuation)
+                current = nil
                 continuation.finish()
             } catch {
+                current = nil
                 continuation.finish(throwing: error)
             }
         }
-        continuation.onTermination = { [weak self] _ in Task { await self?.stopWaiting() } }
+        current = worker
+        // A late termination belongs to this stream, never its successor.
+        continuation.onTermination = { reason in
+            if case .cancelled = reason { worker.cancel() }
+        }
         return stream
     }
 
-    private func stopWaiting() { current?.cancel() }
-
     private func run(objective: String, continuation: AsyncThrowingStream<AgentEvent, Error>.Continuation) async throws {
-        guard !closed else { throw ShadowError.cancelled }
+        guard !closed, !cancelled, !Task.isCancelled else { throw CancellationError() }
         guard !objective.isEmpty else { throw ShadowError.invalidInput("There's no task to send to Grok Bot.") }
         guard objective.count <= Self.maxObjective else {
             throw ShadowError.invalidInput("This message is too long for Grok Bot, so nothing was sent. Shorten it to 20,000 characters or fewer, or send it in parts.")
@@ -68,6 +79,7 @@ public actor GrokBotSession: AgentSession {
         let folder = dropRoot.appendingPathComponent(taskID, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         try await limiter.admit(webhook)
+        guard !closed, !cancelled, !Task.isCancelled else { throw CancellationError() }
         let body: JSONValue = [
             "shadowcode_task": 1,
             "task_id": .string(taskID),
@@ -107,7 +119,11 @@ public actor GrokBotSession: AgentSession {
                 continuation.yield(.toolUpdate(id: taskID, status: "failed", text: "No result came back."))
                 throw ShadowError.timeout("No result came back from Grok Bot within \(Self.describe(timeout)). It may still finish in its own app; check that it may use this computer (Settings › Computer › Your computer).")
             }
-            await watcher.next(within: min(.seconds(5), deadline - ContinuousClock.now))
+            await withTaskCancellationHandler {
+                await watcher.next(within: min(.seconds(5), deadline - ContinuousClock.now))
+            } onCancel: {
+                watcher.wake()
+            }
         }
     }
 
@@ -272,7 +288,10 @@ public actor GrokBotSession: AgentSession {
         closed = true
         cancelled = true
         watcher?.wake()
-        current?.cancel()
+        if let current {
+            current.cancel()
+            await current.value
+        }
     }
 }
 
