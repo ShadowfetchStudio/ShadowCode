@@ -235,13 +235,17 @@ import Testing
             defer { view.close() }
             await view.settle()
             model.showCommandPalette = true
-            try #require(await eventually { !view.sheetFields.isEmpty })
+            // Keep polling closures outside assertion macros. Swift 6.2 can
+            // conflate their captures with the later Details wait.
+            let paletteReady = await eventually { !view.sheetFields.isEmpty }
+            try #require(paletteReady)
             let palette = try #require(view.window.attachedSheet)
             let field = try #require(view.sheetFields.first)
             palette.makeFirstResponder(field)
             let editor = try #require(palette.firstResponder as? NSTextView)
             editor.insertText("Quasar", replacementRange: NSRange(location: NSNotFound, length: 0))
-            try #require(await eventually { app.spoken.last?.text == "4 results, Quasar" })
+            let resultsAnnounced = await eventually { app.spoken.last?.text == "4 results, Quasar" }
+            try #require(resultsAnnounced)
             var clickedFrame = CGRect.zero
             if click {
                 let row = try #require(await view.elements().first { $0.sheet && ($0.label + $0.value).contains(target.body) })
@@ -268,7 +272,8 @@ import Testing
             #expect(model.memorySearchID == nil)
             #expect(model.memories.first { $0.id == target.id }?.reviewState == .needsReview)
             #expect(await view.press("Done"))
-            #expect(await eventually { view.window.attachedSheet == nil })
+            let detailsClosed = await eventually { view.window.attachedSheet == nil }
+            #expect(detailsClosed)
             let list = await view.elements().map { $0.label + $0.value }.joined(separator: "\n")
             #expect(list.contains("Visible note") && !list.contains("Quasar"))
             #expect(model.memoryFilter == approved && app.settings.string(forKey: "memory.filter") == approved)

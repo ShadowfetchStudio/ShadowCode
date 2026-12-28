@@ -26,6 +26,7 @@ The initial six entries cover local diagnostics in UTC. The detailed timings mea
 | 16 | 2026-12-27 | 1301 prospective | 394.735 | pending | sc-wal-handoff ×1 | None verified | Reproduce the WAL fault before changing the lock path. Verify a paused room with a newly added participant and both generations after an installer refusal. <!-- measured --> |
 | 17 | 2026-12-27 | 1300 plus candidate | 10933.114 | pending | sc-wal-reopen ×2, sc-audience-after-edit ×1, sc-installer-rollback ×1, sc-app-host ×1, sc-palette-click ×3, sc-long-reply ×1, sc-legacy-host ×1, sc-package-notice ×1 | None verified | Before signing, repeat full serial UI suites and keep the event-level verification. Require the exact archive, hosted Checks, independent Mac upgrade and live accessibility evidence. Record every timing excursion. <!-- measured --> |
 | 18 | 2026-12-27 | 1301 | 69 | pending | sc-hosted-swift ×1 | None verified | Check hosted compilation and actual execution for all three jobs at the new head before production signing. <!-- measured --> |
+| 19 | 2026-12-27 | 1302 | 79 | pending | sc-hosted-swift ×1 | None verified | Verify compilation and test execution on the hosted Xcode 26.3 runner before signing. <!-- measured --> |
 
 ## Bookmark evidence
 
@@ -1164,6 +1165,56 @@ The initial six entries cover local diagnostics in UTC. The detailed timings mea
   "date": "2026-12-27",
   "version": "1301",
   "build_test_seconds": 69,
+  "crucible": null
+}
+~~~
+
+</details>
+
+<details><summary>Run 19 · Hosted Swift compatibility · partial · 123.64 s</summary>
+
+~~~json
+{
+  "job": "Hosted Swift compatibility",
+  "profile": "Mac CI",
+  "unit": "run",
+  "units": 1,
+  "seconds": 123.64,
+  "outcome": "partial",
+  "evidence": "Run 52211356806 failed to compile the palette wait. See BOOKMARK-EVOLUTION 43–44. Swift 6.4 passed all seven palette methods in both styles plus ten help and three recovery checks.",
+  "issues": {
+    "sc-hosted-swift": {
+      "kind": "rework",
+      "count": 1,
+      "seconds": null,
+      "cause": "The compiler confused a macro-generated polling closure with a different captured signature.",
+      "change": "Evaluate asynchronous polling results before invoking assertion macros."
+    }
+  },
+  "verified": {},
+  "metrics": {
+    "palette_per_style": 7,
+    "control_styles": 2,
+    "help_passed": 10,
+    "recovery_passed": 3
+  },
+  "quality": {
+    "Workflow efficiency": "pending",
+    "Usability": "pending",
+    "Reliability": "pending",
+    "Performance": "pending",
+    "Visual craftsmanship": "pending",
+    "Distinctive value": "pending",
+    "Accessibility": "pending",
+    "Testing": "partial | Focused local passes and equivalent conditions confirmed. Hosted run outstanding.",
+    "Security and data integrity": "pending",
+    "Distribution readiness": "pending"
+  },
+  "next": "Verify compilation and test execution on the hosted Xcode 26.3 runner before signing.",
+  "run": 19,
+  "date": "2026-12-27",
+  "version": "1302",
+  "build_test_seconds": 79,
   "crucible": null
 }
 ~~~

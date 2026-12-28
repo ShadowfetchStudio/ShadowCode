@@ -45,3 +45,8 @@
 
 41. Run 52210501179 on f033f5a0 stopped all three Mac test jobs at compilation. RecoveryInterruptionTests lines 40 and 85 used an unavailable processExitsWith overload. The key-path and redundant-try errors followed the unresolved macro. Local Swift 6.4 did not reproduce the older default toolchain. Select Xcode 26.3 for test builds on macOS 15, print the selected versions and retain every assertion. Verify the job structure, isolated subprocess behavior and both app runners. Leave hosted acceptance pending until the new Checks run.
 42. Swift 6.4 built both test targets. All three recovery cases passed with real child termination, a click and keyboard smoke test passed in both control styles, and ten help checks passed. Two YAML comparisons confirmed all old steps and settings remain. This is not a hosted Xcode 26.3 pass.
+
+## Hosted follow-up · build 1303
+
+43. Hosted run 52211356806 stopped before app tests. The compiler associated the macro-generated wait for the palette field at line 238 with the separate Details wait at line 256, which captures three values instead of one. Evaluate the async waits outside assertion macros in this test. Keep the same conditions, deadlines and interactions. Verify both control styles and preserve the distinction between local Swift 6.4 and hosted Xcode 26.3.
+44. Inlining the three Boolean results restored the original source exactly after removing the explanation. Independent review confirmed the same predicates, deadlines and interactions. Swift 6.4 passed seven palette tests in each style, three recovery and ten help tests. Hosted compilation remains pending.

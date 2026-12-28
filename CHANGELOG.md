@@ -1,6 +1,10 @@
 # Changelog
 
-## 3.0.2 build 1302 — Unreleased Mac candidate
+## 3.0.2 build 1303 — Unreleased Mac candidate
+
+- Separate asynchronous palette waits from test assertions to prevent a hosted compiler error. The app and its deployment target are unchanged.
+
+## 3.0.2 build 1302 — Earlier review build
 
 - Select Xcode 26.3 for all three hosted Mac test jobs so Swift Testing can compile the recovery subprocess assertions. Print Xcode and Swift versions before building. No runtime changes.
 
