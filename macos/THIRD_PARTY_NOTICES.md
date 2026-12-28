@@ -7,6 +7,8 @@ The Mac app bundles the following third-party material. Each license text ships 
 | Component | Used for | License | Copyright | License file in the app |
 |---|---|---|---|---|
 | llama.cpp (ggml), b13331, commit 9a576d6078994d9aa1af51e33daaa3bba677a5b2 | `Contents/Helpers/llama-server`, the local model runtime (Metal) | MIT | The ggml authors | `llama.cpp-LICENSE.txt` |
+| YaRN, inside llama.cpp | Rotary embedding scaling | MIT | Copyright (c) 2023 Jeffrey Quesnelle and Bowen Peng | `YaRN-LICENSE.txt` |
+| ggllm.cpp, adapted in llama.cpp | Tokenizer | MIT | Copyright (c) 2023 cmp-nct and Georgi Gerganov | `ggllm.cpp-LICENSE.txt` |
 | nlohmann/json, inside llama.cpp | JSON in `llama-server` | MIT | Copyright (c) 2013-2025 Niels Lohmann | `nlohmann-json-LICENSE.txt` |
 | cpp-httplib, inside llama.cpp | the local HTTP server in `llama-server` | MIT | Copyright (c) 2017 yhirose | `cpp-httplib-LICENSE.txt` |
 | Wuffs, inside llama.cpp | image decoding in `llama-server` | MIT or Apache-2.0 | Copyright 2023 The Wuffs Authors | `Wuffs-LICENSE.txt` |
@@ -26,9 +28,13 @@ The Mac app bundles the following third-party material. Each license text ships 
 
 The build copies the llama.cpp texts from the pinned source and stops if one is missing or empty.
 `llama-server` also contains SHA-1 code by Steve Reid and SHA-256 code by Igor Pavlov, both public
-domain. Two parts of llama.cpp credit other MIT-licensed work in their source without including its
-license text: the YaRN scaling code (Copyright (c) 2023 Jeffrey Quesnelle and Bowen Peng) and
-tokenizer code adapted from ggllm.cpp.
+domain. The pinned source credits two additional projects in ggml/src/ggml-cpu/ops.cpp and
+src/llama-vocab.cpp. Resources/RuntimeLicenses supplies their MIT texts from the
+[YaRN license](https://github.com/jquesnelle/yarn/blob/master/LICENSE) (Git blob
+`bf8c87304a63657d159dabdf69d029d035c6b639`) and the
+[ggllm.cpp license](https://github.com/cmp-nct/ggllm.cpp/blob/master/LICENSE) (Git blob
+`68f6a806a02f1e46d23c4dddc779eb01f0882766`). Only trailing whitespace and final
+newlines were normalized.
 
 Agent programs are not bundled. When the person clicks Install for OpenCode (MIT, Anomaly),
 Pi (MIT, Earendil), Open Interpreter (Apache-2.0, Open Interpreter), goose (Apache-2.0,

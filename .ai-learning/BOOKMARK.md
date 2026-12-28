@@ -29,6 +29,7 @@ The initial six entries cover local diagnostics in UTC. The detailed timings mea
 | 19 | 2026-12-27 | 1302 | 79 | pending | sc-hosted-swift ×1 | None verified | Verify compilation and test execution on the hosted Xcode 26.3 runner before signing. <!-- measured --> |
 | 20 | 2026-12-27 | 1303 | 223.425 | pending | sc-pin-layout ×1 | None verified | Recheck the original unchanged macOS 15 landing test and watch for delayed layout after user scrolling. <!-- measured --> |
 | 21 | 2026-12-27 | 1304 | 170.859 | pending | sc-pin-layout ×1 | None verified | Recheck the unchanged room jump limits on macOS 15 under both runner styles. <!-- measured --> |
+| 22 | 2026-12-27 | 1305 | 211 | pending | sc-sign-home ×1 | None verified | Run distribution only after fresh Checks with the normal signing environment. Verify 19 license texts after extraction. <!-- measured --> |
 
 ## Bookmark evidence
 
@@ -1316,6 +1317,54 @@ The initial six entries cover local diagnostics in UTC. The detailed timings mea
   "date": "2026-12-27",
   "version": "1304",
   "build_test_seconds": 170.859,
+  "crucible": null
+}
+~~~
+
+</details>
+
+<details><summary>Run 22 · Distribution qualification · partial · 273.32 s</summary>
+
+~~~json
+{
+  "job": "Distribution qualification",
+  "profile": "Mac CI",
+  "unit": "run",
+  "units": 1,
+  "seconds": 273.32,
+  "outcome": "partial",
+  "evidence": "Build 1305 Checks 10/10. Distribution attempt 184 s through signing failure. Build 1306 fixture and test assembly 27 s. ZIP extraction passed. BOOKMARK-EVOLUTION 51–53.",
+  "issues": {
+    "sc-sign-home": {
+      "kind": "rework",
+      "count": 1,
+      "seconds": null,
+      "cause": "Test home hid distribution identity.",
+      "change": "Use normal signing environment and separate test homes."
+    }
+  },
+  "verified": {},
+  "metrics": {
+    "hosted_checks": 10,
+    "third_party_texts": 19
+  },
+  "quality": {
+    "Workflow efficiency": "pending",
+    "Usability": "pending",
+    "Reliability": "pending",
+    "Performance": "pending",
+    "Visual craftsmanship": "pending",
+    "Distinctive value": "pending",
+    "Accessibility": "pending",
+    "Testing": "partial | Packaging fixtures and extracted test app passed. Hosted checks apply to 1305 only.",
+    "Security and data integrity": "pending",
+    "Distribution readiness": "partial | Helper signature verified. Complete signed app and notarization outstanding."
+  },
+  "next": "Run distribution only after fresh Checks with the normal signing environment. Verify 19 license texts after extraction.",
+  "run": 22,
+  "date": "2026-12-27",
+  "version": "1305",
+  "build_test_seconds": 211,
   "crucible": null
 }
 ~~~

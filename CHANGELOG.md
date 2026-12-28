@@ -1,6 +1,10 @@
 # Changelog
 
-## 3.0.2 build 1305 — Unreleased Mac candidate
+## 3.0.2 build 1306 — Unreleased Mac candidate
+
+- Include the YaRN and ggllm.cpp license texts with the Mac runtime and verify both during packaging.
+
+## 3.0.2 build 1305 — Earlier review build
 
 - Keep pinned text visible when a growing reply shifts the target above the viewport. Allow a small margin for further movement.
 

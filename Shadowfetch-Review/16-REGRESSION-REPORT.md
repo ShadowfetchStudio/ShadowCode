@@ -1,3 +1,11 @@
+## Mac build 1306 · Runtime notices and distribution preflight
+
+[Build 1305 Checks](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/52220262092) passed 10/10 on ef19584e. Engine discovery verified 866 executed and 30 skipped. Both app styles verified 374 executed and six skipped each, with no failures. The original pinned-message visibility limits remain intact. This is one hosted pass.
+
+The clean 1305 distribution build compiled but could not find the Developer ID in the isolated test environment. A separate helper copy signed with a secure timestamp and passed strict verification in the normal signing environment. For distribution, set SHADOWCODE_BUILD_ROOT to the workspace scratch build folder and select the matching full Developer ID. Keep the normal signing home. Never launch that production bundle. Use the separate test environment for app runs.
+
+The 1306 working tree passed test_build.sh, including both missing-text refusals, restoration and byte comparisons. The ad hoc test bundle and its ZIP extraction passed check-bundle.sh with 19 third-party texts. Both new files and NOTICE matched source after extraction. The fixture's stamp warning precedes re-signing. Await fresh Checks before repeating distribution signing. No notarization, independent Mac upgrade, live accessibility, endurance or board approval is inferred.
+
 ## Mac build 1305 · Clipped pinned messages
 
 [Shipped-style job on 1304](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/52216506930/job/161472246297) reported one issue across 380 tests. With Find and system following off, pinned text landed 19.10 points above the viewport. The local regression reproduced the missing negative correction. The single adjustment now leaves up to 48 points of space and clamps to both document edges. Both local macOS 27.3 styles passed 18 targeted tests each and a separate rerun of the expanded bounds test. Independent source review found no blocker and called for the bottom clamp check, now covered. Row geometry differs from text geometry. Both hosted macOS 15 styles still need to verify the original text limits.

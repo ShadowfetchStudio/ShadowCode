@@ -98,6 +98,7 @@ bin="$root/fixture bin"
 export repo bin
 mkdir -p "$scripts" "$package/Resources/AgentArt" "$package/Sources" "$bin"
 cp "$here/build-app.sh" "$here/build_inputs.py" "$here/promote.swift" "$scripts/"
+cp -R "$here/../Resources/RuntimeLicenses" "$package/Resources/"
 echo license > "$repo/LICENSE"
 echo notice > "$repo/NOTICE"
 echo notices > "$package/THIRD_PARTY_NOTICES.md"
@@ -169,6 +170,9 @@ grep -Fxq 'app=ShadowCode Test build 1' "$receipt"
 grep -Fxq 'uncommitted_changes=no' "$receipt"
 grep -Fxq 'swift=Apple Swift version 0.0-fixture' "$receipt"
 [[ "$(grep -c '^signed_sha256_' "$receipt")" == 3 ]] || failed "missing signed hashes"
+for name in YaRN ggllm.cpp; do
+    cmp "$here/../Resources/RuntimeLicenses/$name-LICENSE.txt" "$app/Contents/Resources/Licenses/$name-LICENSE.txt"
+done
 cp "$receipt" "$root/clean.txt"
 mv "$app" "$root/clean.app"
 git -C "$repo" update-index --assume-unchanged LICENSE

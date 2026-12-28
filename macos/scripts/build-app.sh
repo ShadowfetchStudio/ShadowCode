@@ -108,6 +108,7 @@ cp "$PACKAGE/Resources/Help.html" "$APP/Contents/Resources/Help.html"
 mkdir -p "$APP/Contents/Resources/AgentArt"
 cp "$PACKAGE"/Resources/AgentArt/*.svg "$APP/Contents/Resources/AgentArt/"
 cp "$PACKAGE"/Resources/AgentArt/*-LICENSE.txt "$APP/Contents/Resources/Licenses/"
+cp "$PACKAGE"/Resources/RuntimeLicenses/*-LICENSE.txt "$APP/Contents/Resources/Licenses/"
 cp "$PACKAGE/THIRD_PARTY_NOTICES.md" "$APP/Contents/Resources/Licenses/THIRD_PARTY_NOTICES.md"
 if [[ "${SHADOWCODE_ROOM_PROBE:-0}" == 1 ]]; then cp "$PACKAGE/Tests/Fixtures/fake_acp_agent.py" "$APP/Contents/Resources/"; fi
 cp "$PACKAGE/../NOTICE" "$APP/Contents/Resources/Licenses/NOTICE"

@@ -152,7 +152,7 @@ cp "$here/../THIRD_PARTY_NOTICES.md" "$here/../../NOTICE" "$licenses/"
 for name in ShadowCode-LICENSE.txt $(grep -oE '\| `[A-Za-z0-9._-]+-LICENSE\.txt` \|$' "$licenses/THIRD_PARTY_NOTICES.md" | grep -oE '[A-Za-z0-9._-]+-LICENSE\.txt'); do
     echo text > "$licenses/$name"
 done
-for name in nlohmann-json cpp-httplib; do
+for name in nlohmann-json cpp-httplib YaRN ggllm.cpp; do
     [[ -s "$licenses/$name-LICENSE.txt" ]] || failed "the notices do not list $name"
 done
 # Every text the server build leaves is one the notices list.
@@ -163,6 +163,14 @@ check || failed "a complete fixture app was refused: $(tail -1 "$root/log")"
 
 if "$here/check-distribution.sh" "$app" > "$root/dist-check" 2>&1; then failed "accepted ad hoc distribution"; fi
 grep -q 'Developer ID' "$root/dist-check" || failed "unexpected ad hoc refusal"
+for name in YaRN ggllm.cpp; do
+    file="$name-LICENSE.txt"
+    rm "$licenses/$file"
+    if check; then failed "accepted missing $file"; fi
+    grep -Fq "$file is missing or empty" "$root/log" || failed "wrong refusal for $file"
+    cp "$here/../Resources/RuntimeLicenses/$file" "$licenses/$file"
+    check || failed "refused restored $file"
+done
 : > "$licenses/NOTICE"
 if check; then failed "an empty project notice was accepted"; fi
 rm "$licenses/NOTICE"
