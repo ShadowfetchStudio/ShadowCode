@@ -484,6 +484,40 @@ import Testing
         await app.close()
     }
 
+    @Test func latePinMeasurementRespectsNewerNavigation() async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        let page = GrowingPage()
+        page.height = 676
+        let view = HostedView(GrowingPageView(page: page), model: app.model, size: CGSize(width: 400, height: 676))
+        defer { view.close() }
+        await view.settle()
+        page.place.leave()
+        page.position.scrollTo(y: 80)
+        await view.settle(0.3)
+        let requested = ContinuousClock.now
+        let corrected = try #require(page.place.pinDestination(offset: 380.96, since: requested))
+        #expect(abs(corrected - 460.96) < 2)
+        #expect(page.place.pinDestination(offset: 1, since: requested) == nil)
+        #expect(page.place.pinDestination(offset: 380.96, since: requested - .seconds(1)) == nil)
+        page.place.jump()
+        #expect(page.place.pinDestination(offset: 380.96, since: requested) == nil)
+        let list = try #require(view.views(NSScrollView.self).first)
+        let keyRequest = ContinuousClock.now
+        let previous = PagePlace.scrollKeyIsRecent
+        defer { PagePlace.scrollKeyIsRecent = previous }
+        PagePlace.scrollKeyIsRecent = { true }
+        list.contentView.scroll(to: NSPoint(x: 0, y: 70))
+        list.reflectScrolledClipView(list.contentView)
+        await view.settle(0.15)
+        PagePlace.scrollKeyIsRecent = { false }
+        #expect(page.place.pinDestination(offset: 100, since: keyRequest) == nil)
+        let next = ContinuousClock.now
+        #expect(page.place.pinDestination(offset: 100, since: next) != nil)
+        NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: list)
+        #expect(page.place.pinDestination(offset: 380.96, since: next) == nil)
+        await app.close()
+    }
+
     /// The same in a room, for Find and for a pinned message.
     @Test(.timeLimit(.minutes(1)), arguments: [false, true], systems) func aRoomJumpsWhileAReplyGrows(find: Bool, system: Bool) async throws {
         let current = ConversationView.isCurrentSystem

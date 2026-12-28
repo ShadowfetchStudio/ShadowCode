@@ -27,6 +27,7 @@ The initial six entries cover local diagnostics in UTC. The detailed timings mea
 | 17 | 2026-12-27 | 1300 plus candidate | 10933.114 | pending | sc-wal-reopen ×2, sc-audience-after-edit ×1, sc-installer-rollback ×1, sc-app-host ×1, sc-palette-click ×3, sc-long-reply ×1, sc-legacy-host ×1, sc-package-notice ×1 | None verified | Before signing, repeat full serial UI suites and keep the event-level verification. Require the exact archive, hosted Checks, independent Mac upgrade and live accessibility evidence. Record every timing excursion. <!-- measured --> |
 | 18 | 2026-12-27 | 1301 | 69 | pending | sc-hosted-swift ×1 | None verified | Check hosted compilation and actual execution for all three jobs at the new head before production signing. <!-- measured --> |
 | 19 | 2026-12-27 | 1302 | 79 | pending | sc-hosted-swift ×1 | None verified | Verify compilation and test execution on the hosted Xcode 26.3 runner before signing. <!-- measured --> |
+| 20 | 2026-12-27 | 1303 | 223.425 | pending | sc-pin-layout ×1 | None verified | Recheck the original unchanged macOS 15 landing test and watch for delayed layout after user scrolling. <!-- measured --> |
 
 ## Bookmark evidence
 
@@ -1215,6 +1216,56 @@ The initial six entries cover local diagnostics in UTC. The detailed timings mea
   "date": "2026-12-27",
   "version": "1302",
   "build_test_seconds": 79,
+  "crucible": null
+}
+~~~
+
+</details>
+
+<details><summary>Run 20 · Hosted Swift compatibility · partial · 346.62 s</summary>
+
+~~~json
+{
+  "job": "Hosted Swift compatibility",
+  "profile": "Mac CI",
+  "unit": "run",
+  "units": 1,
+  "seconds": 346.62,
+  "outcome": "partial",
+  "evidence": "Job 161458741146 measured a 380.96-point text offset against 338 allowed. BOOKMARK-EVOLUTION 45–47. Local baseline passed. Final targeted runs passed 18 methods per style. Cost sums reported build and test durations.",
+  "issues": {
+    "sc-pin-layout": {
+      "kind": "rework",
+      "count": 1,
+      "seconds": null,
+      "cause": "Pinned navigation landed below the permitted upper half while the page grew. Late lazy row measurement is suspected.",
+      "change": "Measure the target row once after the jump and respect newer navigation, scrolling and removal."
+    }
+  },
+  "verified": {},
+  "metrics": {
+    "hosted_text_offset_points": 380.96,
+    "hosted_maximum_points": 338,
+    "methods_per_style": 18,
+    "control_styles": 2
+  },
+  "quality": {
+    "Workflow efficiency": "pending",
+    "Usability": "pending",
+    "Reliability": "pending",
+    "Performance": "pending",
+    "Visual craftsmanship": "pending",
+    "Distinctive value": "pending",
+    "Accessibility": "pending",
+    "Testing": "partial | Both local control styles passed 18 methods. Hosted macOS 15 remains unverified.",
+    "Security and data integrity": "pending",
+    "Distribution readiness": "pending"
+  },
+  "next": "Recheck the original unchanged macOS 15 landing test and watch for delayed layout after user scrolling.",
+  "run": 20,
+  "date": "2026-12-27",
+  "version": "1303",
+  "build_test_seconds": 223.425,
   "crucible": null
 }
 ~~~

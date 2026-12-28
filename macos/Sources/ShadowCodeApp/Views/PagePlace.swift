@@ -45,6 +45,7 @@ import SwiftUI
     /// Where the end was in the last half second, and where the app itself went for it.
     private var ends: [(at: ContinuousClock.Instant, top: CGFloat)] = []
     fileprivate var lastLiveScroll = ContinuousClock.now - .seconds(60)
+    private var lastKeyScroll = ContinuousClock.now - .seconds(60)
     private var lastJump = ContinuousClock.now - .seconds(60)
     private var catchUp: Task<Void, Never>?
     private var wayBack: Task<Void, Never>?
@@ -70,6 +71,15 @@ import SwiftUI
         lastJump = .now
     }
 
+    /// A lazy row may settle below the requested top. Never take back a
+    /// newer navigation, wheel/trackpad movement or keyboard scroll.
+    func pinDestination(offset: CGFloat, since request: ContinuousClock.Instant) -> CGFloat? {
+        guard let now, offset > 24, offset < now.window, now.gap > 1,
+              request >= jumped, lastLiveScroll < request, lastKeyScroll < request, !Self.scrollKeyIsRecent(),
+              ContinuousClock.now - request < .milliseconds(500) else { return nil }
+        return now.top + min(offset, now.gap)
+    }
+
     /// Home, End, Page Up, Page Down and the up and down arrows. AppKit reports a live scroll for a trackpad, a wheel and the scroll bar only.
     static var scrollKeyIsRecent: () -> Bool = {
         guard let event = NSApp.currentEvent, event.type == .keyDown, [115, 116, 119, 121, 125, 126].contains(event.keyCode) else { return false }
@@ -92,6 +102,7 @@ import SwiftUI
         // Nor is it the person when the page was further down, and goes up to an end it was at or sent to a moment ago.
         // Any other way up can be a person: macOS 15 says so only after the page has moved.
         let time = ContinuousClock.now
+        if old.top != new.top, time - jumped < .milliseconds(500), Self.scrollKeyIsRecent() { lastKeyScroll = time }
         ends.removeAll { time - $0.at > .milliseconds(500) }
         crossed = ends.contains { abs(new.top - $0.top) < 1 && old.top - $0.top > 1 }
             && time - lastLiveScroll > .seconds(1) && !Self.scrollKeyIsRecent()

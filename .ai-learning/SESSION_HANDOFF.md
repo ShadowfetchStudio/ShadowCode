@@ -1,3 +1,7 @@
+## Mac build 1304 · Pinned navigation during streaming
+
+[Standard app run on 1303](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/52212281815/job/161458741146) compiled and reported one issue in 379 tests. Message text landed 380.96 points below the viewport top, exceeding 338. The shipped style passed. Local macOS 27.3 passed even before correction. On the older scroll path a message jump now measures just the destination row and permits one correction after 200 ms. New navigation, live scrolling, scroll keys and removal invalidate it. The original acceptance bounds are unchanged. A new test covers the recorded offset and cancellation. Both local styles passed 18 targeted methods. Verify on hosted macOS 15 before closing.
+
 ## Mac build 1303 · Palette test compilation
 
 [Build 1302 app job](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/52211356806/job/161455794304) reported a closure signature mismatch between a macro expansion and a separate Details wait. The test now evaluates each wait before its assertion. Local Swift 6.4 passed seven palette methods in each control style, ten help checks and three recovery tests. No production source changed. Hosted Xcode 26.3 confirmation remains outstanding.

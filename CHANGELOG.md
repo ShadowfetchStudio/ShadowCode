@@ -1,6 +1,10 @@
 # Changelog
 
-## 3.0.2 build 1303 — Unreleased Mac candidate
+## 3.0.2 build 1304 — Unreleased Mac candidate
+
+- Correct the position of a pinned message when earlier rows finish laying out during a streaming reply. Leave newer navigation and manual scrolling alone.
+
+## 3.0.2 build 1303 — Earlier review build
 
 - Separate asynchronous palette waits from test assertions to prevent a hosted compiler error. The app and its deployment target are unchanged.
 

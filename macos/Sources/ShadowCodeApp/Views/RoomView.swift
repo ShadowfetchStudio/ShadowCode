@@ -231,6 +231,12 @@ struct ConversationView: View {
     /// On its way to the message asked for, on systems that need a moment first.
     @State private var opening: Task<Void, Never>?
     @State private var ready: String?
+    private struct Pin: Equatable {
+        let id: String
+        let requested = ContinuousClock.now
+    }
+    @State private var pin: Pin?
+    @State private var pinOffset: CGFloat = 0
 
     /// The system keeps to the end of a growing page, and can be sent to a message while the page
     /// opens. Seen on macOS 27, and not on macOS 15. macOS 26 was not tried.
@@ -286,6 +292,15 @@ struct ConversationView: View {
                         MessageRow(message: message, liveBody: model.streaming[message.id],
                                    highlighted: model.findMatchID == message.id)
                             .equatable()
+                            .background {
+                                if let pin, pin.id == message.id {
+                                    Color.clear.onGeometryChange(for: CGFloat.self) {
+                                        $0.frame(in: .scrollView).minY
+                                    } action: { offset in
+                                        if self.pin == pin { pinOffset = offset }
+                                    }
+                                }
+                            }
                             .id(message.id)
                     }
                     ForEach(Array(waiting.enumerated()), id: \.element.id) { index, approval in
@@ -340,6 +355,21 @@ struct ConversationView: View {
                 if let id = ready, model.scrollTarget == id { show(id) }
                 ready = nil
             }
+            // On macOS 15 a growing reply can change estimated row heights
+            // after the initial jump. Measure just the requested message and
+            // correct once after layout, never from the geometry callback.
+            .task(id: pin) { [pin] in
+                guard let pin else { return }
+                try? await Task.sleep(for: .milliseconds(200))
+                if !Task.isCancelled, self.pin == pin { self.pin = nil }
+            }
+            .onChange(of: pin) { old, new in
+                guard let old, new == nil, model.scrollTarget == nil, model.findMatchID == nil,
+                      model.messages.contains(where: { $0.id == old.id }),
+                      let top = place.pinDestination(offset: pinOffset, since: old.requested) else { return }
+                gate?.hold()
+                position.scrollTo(y: top)
+            }
             .onDisappear { opening?.cancel() }
         }
     }
@@ -347,6 +377,10 @@ struct ConversationView: View {
     private func show(_ id: String) {
         model.scrollTarget = nil
         scroll(to: id, anchor: .top)
+        if !Self.isCurrentSystem, model.messages.contains(where: { $0.id == id }) {
+            pinOffset = 0
+            pin = Pin(id: id)
+        }
     }
 
     private func showEnd() {

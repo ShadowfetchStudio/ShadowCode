@@ -50,3 +50,9 @@
 
 43. Hosted run 52211356806 stopped before app tests. The compiler associated the macro-generated wait for the palette field at line 238 with the separate Details wait at line 256, which captures three values instead of one. Evaluate the async waits outside assertion macros in this test. Keep the same conditions, deadlines and interactions. Verify both control styles and preserve the distinction between local Swift 6.4 and hosted Xcode 26.3.
 44. Inlining the three Boolean results restored the original source exactly after removing the explanation. Independent review confirmed the same predicates, deadlines and interactions. Swift 6.4 passed seven palette tests in each style, three recovery and ten help tests. Hosted compilation remains pending.
+
+## Hosted follow-up · build 1304
+
+45. The hosted build now compiles with Swift 6.2.4. Job 161458741146 ran 379 app tests with one issue. A pinned jump while streaming on macOS 15 landed 380.96 points down a 676-point viewport, beyond the allowed 338. The shipped style passed. Preserve the absolute bounds and both input paths, investigate late layout and repeat the original case locally.
+46. Local baseline already passed on macOS 27.3. A first correction passed the original room test and the 380.96-point synthetic offset. Review found that a released scroll key or a removed row could invalidate a pending correction. Retain the key movement timestamp, recheck row membership and cover the released-key sequence. The recorded text offset is a test input, not a claim that the row and its text begin at exactly the same pixel.
+47. The 18 targeted tests passed in both runner styles, including the four local jump combinations, user movement and help. Independent review confirmed the stale-row and released-key guards. Require the hosted macOS 15 result without changing the 338-point threshold.
