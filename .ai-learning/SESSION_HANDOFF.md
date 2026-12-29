@@ -1,3 +1,7 @@
+## GitHub recovery for build 1307
+
+Read the [download verification and outstanding release checks](../Shadowfetch-Review/25-1307-RECOVERY.md). Preserve both recovery drafts. The tested code is at 145e62d3538849cbc5bae9fe12ab7b7bc9dc72e8. Keep the evidence commit separate. Reconcile Bookmark run 25 with the next development revision before starting another cycle.
+
 ## Build 1307 · GitHub recovery and draft handling
 
 Build 1306 is recoverable from the GitHub Releases draft. The [restore report](../Shadowfetch-Review/23-1306-VERIFICATION.md) records the signed app, source bundle and installation checks. Keep those four assets intact. The public download at the time of testing was 1249.

@@ -88,3 +88,12 @@
 18. A reviewer found a remaining case to reproduce. Appending another file bullet after the exact original list can leave the new row in the routing text. Exercise it beside an unbulleted command so a fix must distinguish both.
 19. The appended bullet case failed four assertions across two edits. Skip following bullet rows on the exact match as well as the renamed path. Keep the adjacent command in recipient selection. Re-run both styles.
 20. Both expanded selections passed with 60 methods per control style and all 60 identities verified in the shipped style. Retain the prior verified recovery set until the next head and its archive pass independently.
+
+## Build 1307 · Distribution and recovery
+
+1. The clean 1307 SHA matches PR 3 and all ten checks passed. Confirmed hosted execution counts and startup before signing. Keep the normal signing home and never launch the production app.
+2. Distribution build passed for clean 1307. Rebuilt pinned runtime. CMake reported missing ccache, OpenMP and web assets. ShadowCode disables the runtime web UI. Verify all signed digests before Xcode upload and compare the exported ZIP with the original.
+3. Xcode notarized the exact clean build. Verified archive, ticket, Gatekeeper, license texts, three UUIDs and resources. Keep the older draft. Use a fixed list of four assets, never a wildcard covering private Apple artifacts.
+4. Draft created with four intended assets. Independent local clean install, upgrade, rollback and reinstall verified both packages plus all 22 notice files. Recheck from the server in a fresh directory.
+5. All assets matched after download. Rebuild from that downloaded source with a fresh test home, compiler cache and pinned runtime checkout.
+6. Rebuilding from the GitHub download, installing and starting a new library took 163 seconds. Keep application recovery, source recovery and personal library migration as separate checks. Repeat the last on an authorized second Mac. See the [verification record](../Shadowfetch-Review/25-1307-RECOVERY.md).

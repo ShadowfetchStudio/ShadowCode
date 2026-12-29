@@ -1,3 +1,7 @@
+## [Build 1307 · Verified GitHub recovery](25-1307-RECOVERY.md)
+
+All ten hosted checks passed. The notarized app and offline Git history were downloaded and verified. Public release verification remains incomplete. Keep the earlier recovery set and the public 1249 download intact. This evidence branch does not change the signed build.
+
 ## Build 1307 · V2 follow-up
 
 Build 1306 has [independently verified recovery assets](23-1306-VERIFICATION.md). The follow-up corrects edited-message recipients and prevents input before draft restoration. Do not transfer certification or signing evidence between commits. Keep the recovery assets intact.

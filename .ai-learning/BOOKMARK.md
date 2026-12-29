@@ -32,6 +32,7 @@ The initial six entries cover local diagnostics in UTC. The detailed timings mea
 | 22 | 2026-12-27 | 1305 | 211 | pending | sc-sign-home ×1 | None verified | Run distribution only after fresh Checks with the normal signing environment. Verify 19 license texts after extraction. <!-- measured --> |
 | 23 | 2026-12-27 | 1306 | 111 | pending | None recorded | None verified | Retain normal signing context. Reserve an uncontended session before starting the three passes and endurance campaign. <!-- measured --> |
 | 24 | 2026-12-28 | 1306 | 1635.274 | pending | sc-edit-routing ×4, sc-composer-focus ×3 | None verified | Check hosted control styles and the exact commit before signing. Recover every release asset independently from GitHub. Retain the previous verified recovery set. <!-- measured --> |
+| 25 | 2026-12-28 | 1307 | 326 | pending | None recorded | None verified | Keep the last recovery draft. Restore the four new assets independently after upload and require a separate Mac for production launch and library upgrade verification. <!-- measured --> |
 
 ## Bookmark evidence
 
@@ -1465,6 +1466,54 @@ The initial six entries cover local diagnostics in UTC. The detailed timings mea
   "date": "2026-12-28",
   "version": "1306",
   "build_test_seconds": 1635.274,
+  "crucible": null
+}
+~~~
+
+</details>
+
+<details><summary>Run 25 · GitHub release qualification · partial · 405.38 s</summary>
+
+~~~json
+{
+  "job": "GitHub release qualification",
+  "profile": "Mac CI",
+  "unit": "run",
+  "units": 1,
+  "seconds": 405.38,
+  "outcome": "partial",
+  "evidence": "Shadowfetch-Review/25-1307-RECOVERY.md. GitHub CI 52412065774 passed. Four verified downloads and isolated restore. Only the four sequential local build, notarization, download and rebuild intervals count toward cost.",
+  "issues": {},
+  "verified": {},
+  "metrics": {
+    "checks_passed": 10,
+    "engine_executed": 866,
+    "standard_executed": 382,
+    "shipped_executed": 382,
+    "github_assets_verified": 4,
+    "restored_commits": 1307,
+    "restored_files": 1805,
+    "distribution_seconds": 94,
+    "apple_seconds": 58,
+    "recovery_seconds": 163
+  },
+  "quality": {
+    "Workflow efficiency": "pending",
+    "Usability": "pending",
+    "Reliability": "partial | Draft and edited recipient regression checks passed. Independent installed archive exchange preserved both copies. Endurance outstanding.",
+    "Performance": "pending",
+    "Visual craftsmanship": "pending",
+    "Distinctive value": "pending",
+    "Accessibility": "partial | Four Find orderings passed locally. Live VoiceOver remains unverified.",
+    "Testing": "partial | All ten hosted checks passed. The standard and shipped app suites each executed 382 tests with six opt-in skips. Controlled repetition remains open.",
+    "Security and data integrity": "partial | Both helpers and the app passed signature and runtime checks. The complete downloaded source matched the tested tree. Personal library migration untested.",
+    "Distribution readiness": "partial | Local Apple notarization, Gatekeeper, clean package placement and rebuild from GitHub passed. No second authorized Mac was linked."
+  },
+  "next": "Keep the last recovery draft. Restore the four new assets independently after upload and require a separate Mac for production launch and library upgrade verification.",
+  "run": 25,
+  "date": "2026-12-28",
+  "version": "1307",
+  "build_test_seconds": 326,
   "crucible": null
 }
 ~~~
